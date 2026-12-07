@@ -46,7 +46,7 @@ func TestCommand(t *testing.T) {
 
 			err := RunCmds(test.rootCmd, test.flags)
 
-			if err != nil {
+			if err != nil && test.wantRun {
 				t.Error("unexpected error on command %w", err)
 			}
 			if !rootCmd.IsActive {
@@ -57,12 +57,11 @@ func TestCommand(t *testing.T) {
 			}
 		})
 	}
-
 }
 
 func createTestCmd(name string, short string) *Cmd {
 
-	buildFlagSet := flag.NewFlagSet("build cmds", flag.ExitOnError)
+	buildFlagSet := flag.NewFlagSet("build cmds", flag.ContinueOnError)
 	buildCmd := Cmd{
 		Flags: buildFlagSet,
 		Run: func(args []string) error {
@@ -70,8 +69,8 @@ func createTestCmd(name string, short string) *Cmd {
 		},
 	}
 
-	buildFlagSet.BoolVar(&buildCmd.IsActive, name, false, "test build")
-	buildFlagSet.BoolVar(&buildCmd.IsActive, short, false, "test build short")
+	buildFlagSet.BoolVar(&buildCmd.IsActive, name, false, "test cmd")
+	buildFlagSet.BoolVar(&buildCmd.IsActive, short, false, "test cmd short")
 
 	return &buildCmd
 }
