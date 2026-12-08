@@ -19,4 +19,4 @@
 </table>
 
 # argue
-Stupid simple cli arguements
+cli arguments learning project
