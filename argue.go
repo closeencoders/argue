@@ -1,88 +1,124 @@
 package argue
 
 import (
-	"flag"
+	"errors"
+	"fmt"
 	"os"
+	"slices"
+	"strings"
 )
 
-type Cmd struct {
-	// Any user defined string can be a command
-	Commands []string
-	// Flags are processed by the Go standard library.
-	Flags *flag.FlagSet
-	// Define expected behavior
+type Argue struct {
+	KillOnInvalidCmd bool
+	KillOnExecError  bool
+}
+type Command struct {
+	CommandIds []string
+	commands   []*Command
+	FlagIds    []string
+
 	Run func(args []string) error
 
-	IsActive bool
-	hasRun   bool
-
-	KillOnError bool
-
-	Cmds []*Cmd
+	isActive    bool
+	isProcessed bool
+}
+type Flag struct {
+}
+type foundCmd struct {
+	foundId      string
+	foundFlagIds []string
+	command      *Command
 }
 
-func NewRootCmd() *Cmd {
-	return &Cmd{
-		IsActive: true,
-		Run: func(args []string) error {
-			return nil
-		},
+var commandMap map[string]*Command
+
+func (c *Command) AddCommand(commands ...*Command) {
+	if commandMap == nil {
+		commandMap = make(map[string]*Command)
 	}
-}
-
-func RunCmds(rootCmd *Cmd) {
-	RunCmdsWithArgs(rootCmd, os.Args[1:])
-}
-
-// TODO: Isolate highest level kill return for better error messaging
-func RunCmdsWithArgs(rootCmd *Cmd, args []string) error {
-
-	if rootCmd.Commands != nil {
-		rootCmd.IsActive = read(rootCmd, args)
-	}
-	if !rootCmd.IsActive {
-		return nil
-	}
-
-	if rootCmd.Flags != nil {
-		err := rootCmd.Flags.Parse(args)
-		if rootCmd.KillOnError && err != nil {
-			panic(err)
-		}
-		if err != nil {
-			return err
+	for _, command := range commands {
+		c.commands = append(c.commands, command)
+		for _, cid := range command.CommandIds {
+			commandMap[cid] = command
 		}
 	}
-
-	err := rootCmd.Run(args)
-	if rootCmd.KillOnError && err != nil {
-		return err
-	}
-	rootCmd.hasRun = true
-
-	if rootCmd.KillOnError || err != nil {
-		panic(err)
-	}
-
-	for _, subCmd := range rootCmd.Cmds {
-		RunCmdsWithArgs(subCmd, args)
-	}
-
-	return nil
 }
 
-func read(cmd *Cmd, args []string) bool {
+func (a *Argue) Run(rootCmd *Command) error {
+	return a.RunWithArgs(rootCmd, os.Args[1:])
+}
 
-	// TODO: better algorithm...
-	for _, arg := range args {
-		for _, c := range cmd.Commands {
+func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
+	if rootCmd == nil {
+		return fmt.Errorf("empty commands")
+	}
+	if len(args) == 0 {
+		return fmt.Errorf("empty args")
+	}
 
-			if arg == c {
-				return true
+	rootCmd.isActive = true
+
+	fCmds := make([]foundCmd, 0, len(args)+1)
+	fCmds = append(fCmds, foundCmd{foundId: "root", command: rootCmd})
+	cmdErrors := []error{}
+	cmdPos := 0
+	for argPos, arg := range args {
+		if strings.Contains(arg, "#") || arg == "-" || arg == "--" {
+			cmdErrors = append(cmdErrors, fmt.Errorf("pos [%d]: invalid argument [%s]", argPos+1, arg))
+			continue
+		}
+
+		if strings.HasPrefix(arg, "-") {
+			prev := fCmds[cmdPos]
+			if !slices.Contains(prev.command.FlagIds, arg) {
+				cmdErrors = append(cmdErrors, fmt.Errorf("pos [%d]: unknown flag [%s] for command [%s]", argPos+1, arg, prev.foundId))
+			}
+			fCmds[cmdPos].foundFlagIds = append(fCmds[cmdPos].foundFlagIds, arg)
+			continue
+		}
+
+		cmd, ok := commandMap[arg]
+		if !ok {
+			cmdErrors = append(cmdErrors, fmt.Errorf("pos [%d]: unknown command [%s]", argPos+1, arg))
+			continue
+		}
+		prev := fCmds[cmdPos]
+		if !slices.Contains(prev.command.commands, cmd) {
+			cmdErrors = append(cmdErrors, fmt.Errorf("pos [%d]: invalid sub command [%s] for command [%s]", argPos+1, arg, prev.foundId))
+			continue
+		}
+		if cmd.isActive {
+			cmdErrors = append(cmdErrors, fmt.Errorf("pos [%d]: duplicate command [%s]", argPos+1, arg))
+			continue
+		}
+
+		cmd.isActive = true
+		fCmds = append(fCmds, foundCmd{foundId: arg, command: cmd})
+		cmdPos++
+	}
+
+	if len(cmdErrors) > 0 {
+		return errors.Join(cmdErrors...)
+	}
+	return a.execute(fCmds, args)
+}
+
+func (a *Argue) execute(fCmds []foundCmd, args []string) error {
+	cmdErrors := []error{}
+	for _, fCmd := range fCmds {
+		if fCmd.command.Run != nil {
+			if err := fCmd.command.Run(args); err != nil {
+				if a.KillOnExecError {
+					return err
+				}
+				cmdErrors = append(cmdErrors, fmt.Errorf("command failed: %w", err))
 			}
 		}
+		fCmd.command.isProcessed = true
 	}
 
-	return false
-
+	if len(cmdErrors) > 0 {
+		return errors.Join(cmdErrors...)
+	}
+	return nil
 }

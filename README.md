@@ -18,5 +18,42 @@
     </tbody>
 </table>
 
-# argue
-cli arguments learning project
+# Argue
+CLI arguments learning project. This code is not fully released and is subject to change.
+
+## Example
+```Go
+
+// The root command acts as the base application for pre-processing and misc flags
+// The system will not check if you entered the root command and will be set to active.
+// e.g.  yourapp -flag -flag ... command -flag -flag ... subcommand -flag -flag ....
+root := Command{}
+
+cmd1 := argue.Command{
+    CommandIds: []string{"cmd1"},
+    Run: func(args []string) error {
+        fmt.Printf("Running CMD1")
+        return nil
+    },
+}
+
+cmd2 := argue.Command{
+    CommandIds: []string{"cmd2"},
+    Run: func(args []string) error {
+        fmt.Printf("Running CMD2")
+        return nil
+    },
+}
+
+/*
+ * root
+ *  \__cmd1
+ *      \__cmd2
+ */
+cmd1.AddCommand(&cmd2)
+root.AddCommand(&cmd1)
+
+ar := argue.Argue{}
+
+err := ar.Run(&root)
+```
