@@ -2,6 +2,7 @@ package argue
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"slices"
@@ -15,7 +16,8 @@ type Argue struct {
 type Command struct {
 	CommandIds []string
 	commands   []*Command
-	FlagIds    []string
+
+	FlagSet *flag.FlagSet
 
 	Run func(args []string) error
 
@@ -49,6 +51,7 @@ func (a *Argue) Run(rootCmd *Command) error {
 }
 
 func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
+
 	if rootCmd == nil {
 		return fmt.Errorf("empty commands")
 	}
@@ -58,23 +61,29 @@ func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
 
 	rootCmd.isActive = true
 
-	fCmds := make([]foundCmd, 0, len(args)+1)
-	fCmds = append(fCmds, foundCmd{foundId: "root", command: rootCmd})
+	fCmds := make([]*foundCmd, 0, len(args)+1)
+	fCmds = append(fCmds, &foundCmd{foundId: "root", command: rootCmd})
 	cmdErrors := []error{}
 	cmdPos := 0
+
 	for argPos, arg := range args {
+
 		if strings.Contains(arg, "#") || arg == "-" || arg == "--" {
 			cmdErrors = append(cmdErrors, fmt.Errorf("pos [%d]: invalid argument [%s]", argPos+1, arg))
 			continue
 		}
 
+		prevFCmd := fCmds[cmdPos]
+
 		if strings.HasPrefix(arg, "-") {
-			prev := fCmds[cmdPos]
-			if !slices.Contains(prev.command.FlagIds, arg) {
-				cmdErrors = append(cmdErrors, fmt.Errorf("pos [%d]: unknown flag [%s] for command [%s]", argPos+1, arg, prev.foundId))
-			}
-			fCmds[cmdPos].foundFlagIds = append(fCmds[cmdPos].foundFlagIds, arg)
+			prevFCmd.foundFlagIds = append(prevFCmd.foundFlagIds, arg)
 			continue
+		}
+		if len(prevFCmd.foundFlagIds) > 0 {
+			err := prevFCmd.command.FlagSet.Parse(prevFCmd.foundFlagIds)
+			if err != nil {
+				cmdErrors = append(cmdErrors, err)
+			}
 		}
 
 		cmd, ok := commandMap[arg]
@@ -82,9 +91,8 @@ func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
 			cmdErrors = append(cmdErrors, fmt.Errorf("pos [%d]: unknown command [%s]", argPos+1, arg))
 			continue
 		}
-		prev := fCmds[cmdPos]
-		if !slices.Contains(prev.command.commands, cmd) {
-			cmdErrors = append(cmdErrors, fmt.Errorf("pos [%d]: invalid sub command [%s] for command [%s]", argPos+1, arg, prev.foundId))
+		if !slices.Contains(prevFCmd.command.commands, cmd) {
+			cmdErrors = append(cmdErrors, fmt.Errorf("pos [%d]: invalid sub command [%s] for command [%s]", argPos+1, arg, prevFCmd.foundId))
 			continue
 		}
 		if cmd.isActive {
@@ -93,8 +101,16 @@ func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
 		}
 
 		cmd.isActive = true
-		fCmds = append(fCmds, foundCmd{foundId: arg, command: cmd})
+		fCmds = append(fCmds, &foundCmd{foundId: arg, command: cmd})
 		cmdPos++
+	}
+
+	prevFCmd := fCmds[cmdPos]
+	if len(prevFCmd.foundFlagIds) > 0 {
+		err := prevFCmd.command.FlagSet.Parse(prevFCmd.foundFlagIds)
+		if err != nil {
+			cmdErrors = append(cmdErrors, err)
+		}
 	}
 
 	if len(cmdErrors) > 0 {
@@ -103,7 +119,7 @@ func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
 	return a.execute(fCmds, args)
 }
 
-func (a *Argue) execute(fCmds []foundCmd, args []string) error {
+func (a *Argue) execute(fCmds []*foundCmd, args []string) error {
 	cmdErrors := []error{}
 	for _, fCmd := range fCmds {
 		if fCmd.command.Run != nil {
