@@ -29,6 +29,8 @@ CLI arguments learning project. This code is not fully released and is subject t
 // e.g.  yourapp -flag -flag ... command -flag -flag ... subcommand -flag -flag ....
 root := Command{}
 
+test := true
+
 cmd1 := argue.Command{
     CommandIds: []string{"cmd1"},
     Run: func(args []string) error {
@@ -36,6 +38,7 @@ cmd1 := argue.Command{
         return nil
     },
 }
+cmd1.AddFlag(&test, "test", false, "t", "testing")
 
 cmd2 := argue.Command{
     CommandIds: []string{"cmd2"},

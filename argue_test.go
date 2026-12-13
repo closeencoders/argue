@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-func TestCommand(t *testing.T) {
+func TestSingleCommand(t *testing.T) {
 
 	tests := []struct {
 		name string
@@ -85,40 +85,65 @@ func TestCommand(t *testing.T) {
 					t.Error("expected root command was not invoked")
 				}
 				if !test.testCmd.isActive {
-					t.Error("expected subcommand was not set active")
+					t.Error("expected command was not set active")
 				}
 				if !test.testCmd.isProcessed {
-					t.Errorf("expected subcommand was not invoked")
+					t.Errorf("expected command was not invoked")
 				}
 			} else {
 				if err == nil {
 					t.Fatal("expected error on invalid command")
 				}
 				if test.testCmd.isActive {
-					t.Error("expected subcommand should not be set active")
+					t.Error("expected command should not be set active")
 				}
 				if test.testCmd.isProcessed {
-					t.Error("expected subcommand should not be invoked")
+					t.Error("expected command should not be invoked")
 				}
 			}
 		})
 	}
 }
 
+func TestFlags(t *testing.T) {
+
+	a := Argue{}
+
+	// root command
+	root := Command{}
+	var rootFlag int
+	root.AddFlag(&rootFlag, "test", 1, "t", "test flag for first command")
+
+	// first command
+	cmd1 := createTestCmd("one", "o")
+	var flagOne bool
+	cmd1.AddFlag(&flagOne, "test", false, "t", "test flag for first command")
+
+	// subcommand
+	cmd2 := createTestCmd("two", "t")
+	var flagTwo string
+	cmd2.AddFlag(&flagTwo, "test", "default value", "t", "test flag for first command")
+
+	root.AddCommand(&cmd1)
+	cmd1.AddCommand(&cmd2)
+
+	t.Run("Flags", func(t *testing.T) {
+		a.RunWithArgs(&root, []string{"-t=5000", "one", "-t=true", "two", "-t=learning"})
+		if rootFlag != 5000 {
+			t.Error("root flag was not parsed")
+		}
+		if flagOne != true {
+			t.Error("first flag was not parsed")
+		}
+		if flagTwo != "learning" {
+			t.Error("subcommand flag was not parsed")
+		}
+	})
+}
+
 func createTestCmd(name string, short string) Command {
-
-	// buildFlagSet := flag.NewFlagSet("build cmds", flag.ContinueOnError)
-
-	buildCmd := Command{
+	return Command{
 		CommandIds: []string{name, short},
-		// Flags:      nil,
-		Run: func(args []string) error {
-			return nil
-		},
+		Run:        func(args []string) error { return nil },
 	}
-
-	// buildFlagSet.BoolVar(&buildCmd.IsActive, name, false, "test cmd")
-	// buildFlagSet.BoolVar(&buildCmd.IsActive, short, false, "test cmd short")
-
-	return buildCmd
 }
