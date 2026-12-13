@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -12,20 +13,23 @@ import (
 type Argue struct {
 	KillOnInvalidCmd bool
 	KillOnExecError  bool
+
+	output io.Writer
 }
+
 type Command struct {
 	CommandIds []string
 	commands   []*Command
 
-	FlagSet *flag.FlagSet
+	flags *flag.FlagSet
 
 	Run func(args []string) error
 
 	isActive    bool
 	isProcessed bool
+	isRun       bool
 }
-type Flag struct {
-}
+
 type foundCmd struct {
 	foundId      string
 	foundFlagIds []string
@@ -43,6 +47,30 @@ func (c *Command) AddCommand(commands ...*Command) {
 		for _, cid := range command.CommandIds {
 			commandMap[cid] = command
 		}
+	}
+}
+
+func (c *Command) AddFlag[T any](value *T, long string, defValue T, short string, usage string) {
+	if c.flags == nil {
+		c.flags = flag.NewFlagSet(c.CommandIds[0], flag.ContinueOnError)
+		c.flags.SetOutput(io.Discard)
+	}
+	switch v := any(value).(type) {
+	case *string:
+		def := any(defValue).(string)
+		c.flags.StringVar(v, long, def, usage)
+		c.flags.StringVar(v, short, def, usage)
+	case *bool:
+		def := any(defValue).(bool)
+		c.flags.BoolVar(v, long, def, usage)
+		c.flags.BoolVar(v, short, def, usage)
+	case *int:
+		def := any(defValue).(int)
+		c.flags.IntVar(v, long, def, usage)
+		c.flags.IntVar(v, short, def, usage)
+	default:
+		// TODO:
+		panic("invalid flag")
 	}
 }
 
@@ -80,7 +108,7 @@ func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
 			continue
 		}
 		if len(prevFCmd.foundFlagIds) > 0 {
-			err := prevFCmd.command.FlagSet.Parse(prevFCmd.foundFlagIds)
+			err := prevFCmd.command.flags.Parse(prevFCmd.foundFlagIds)
 			if err != nil {
 				cmdErrors = append(cmdErrors, err)
 			}
@@ -107,7 +135,7 @@ func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
 
 	prevFCmd := fCmds[cmdPos]
 	if len(prevFCmd.foundFlagIds) > 0 {
-		err := prevFCmd.command.FlagSet.Parse(prevFCmd.foundFlagIds)
+		err := prevFCmd.command.flags.Parse(prevFCmd.foundFlagIds)
 		if err != nil {
 			cmdErrors = append(cmdErrors, err)
 		}
@@ -120,17 +148,25 @@ func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
 }
 
 func (a *Argue) execute(fCmds []*foundCmd, args []string) error {
+
 	cmdErrors := []error{}
 	for _, fCmd := range fCmds {
-		if fCmd.command.Run != nil {
-			if err := fCmd.command.Run(args); err != nil {
-				if a.KillOnExecError {
-					return err
-				}
-				cmdErrors = append(cmdErrors, fmt.Errorf("command failed: %w", err))
-			}
-		}
+
 		fCmd.command.isProcessed = true
+		if fCmd.command.Run == nil {
+			continue
+		}
+
+		err := fCmd.command.Run(args)
+
+		fCmd.command.isRun = true
+
+		if err != nil {
+			if a.KillOnExecError {
+				return err
+			}
+			cmdErrors = append(cmdErrors, fmt.Errorf("command failed: %w", err))
+		}
 	}
 
 	if len(cmdErrors) > 0 {
