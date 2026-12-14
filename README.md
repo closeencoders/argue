@@ -26,7 +26,7 @@ Argue is a learning project for building command-line interfaces with nested com
 
 The root command provides the base behavior for preprocessing and miscellaneous flags. It is activated automatically, users do not need to enter a root command explicitly.
 
-For example, a command line could contain root-level flags, followed by a command and its flags, then a subcommand and its flags:
+For example, a command line could contain root-level flags, followed by a command and its flags, then a subcommand and its flags. Internally, Go's standard library flags will set flags to the desired value.
 
 ```text
 yourapp -flag -flag command -flag -flag subcommand -flag -flag
@@ -76,7 +76,6 @@ func main() {
 
 	cmd1.AddCmd(&cmd2)
 	root.AddCmd(&cmd1)
-    // Internally used Go's standard library flags to test test to desired value.
     fmt.Println(test)
 
 	ar := argue.Argue{}
