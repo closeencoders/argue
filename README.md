@@ -77,9 +77,19 @@ func main() {
 	cmd1.AddCmd(&cmd2)
 	root.AddCmd(&cmd1)
 
+    // Internally uses Go's standard library flags to test test to desired value.
+    fmt.Println(test)
+
 	ar := argue.Argue{}
 	if err := ar.Run(&root); err != nil {
 		fmt.Println(err)
 	}
 }
+```
+
+Then and example run from a terminal may look like:
+
+```shell
+yourapp cmd1 -t cmd2
+
 ```
