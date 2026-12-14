@@ -89,12 +89,6 @@ func (a *Argue) Run(rootCmd *Command) error {
 }
 
 func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
-	err := a.processCommands(rootCmd, args)
-	clear(commandMap)
-	return err
-}
-
-func (a *Argue) processCommands(rootCmd *Command, args []string) error {
 
 	if rootCmd == nil {
 		return fmt.Errorf("empty commands")
