@@ -19,44 +19,67 @@
 </table>
 
 # Argue
-CLI arguments learning project. This code is not fully released and is subject to change.
+
+Argue is a learning project for building command-line interfaces with nested commands and flags. The project is still under development, so its API and behavior may change.
 
 ## Example
+
+The root command provides the base behavior for preprocessing and miscellaneous flags. It is activated automatically, users do not need to enter a root command explicitly.
+
+For example, a command line could contain root-level flags, followed by a command and its flags, then a subcommand and its flags:
+
+```text
+yourapp -flag -flag command -flag -flag subcommand -flag -flag
+```
+
+## Example
+
+This example creates this command tree:
+
+```text
+root
+└── cmd1 [-t, -test]
+    └── cmd2
+```
+
+
 ```Go
+package main
 
-// The root command acts as the base behavior for pre-processing and misc flags
-// The system will not check if you entered the root command and will be set to active.
-// e.g.  yourapp -flag -flag ... command -flag -flag ... subcommand -flag -flag ....
-root := Command{}
+import (
+	"fmt"
 
-test := true
+	"github.com/closeencoders/argue"
+)
 
-cmd1 := argue.Command{
-    CommandIds: []string{"cmd1"},
-    Run: func(args []string) error {
-        fmt.Printf("Running CMD1")
-        return nil
-    },
+func main() {
+	root := argue.Command{}
+
+	test := true
+
+	cmd1 := argue.Command{
+		CommandIds: []string{"cmd1"},
+		Run: func(args []string) error {
+			fmt.Println("Running CMD1")
+			return nil
+		},
+	}
+	cmd1.AddFlag(&test, "test", false, "t", "testing")
+
+	cmd2 := argue.Command{
+		CommandIds: []string{"cmd2"},
+		Run: func(args []string) error {
+			fmt.Println("Running CMD2")
+			return nil
+		},
+	}
+
+	cmd1.AddCmd(&cmd2)
+	root.AddCmd(&cmd1)
+
+	ar := argue.Argue{}
+	if err := ar.Run(&root); err != nil {
+		fmt.Println(err)
+	}
 }
-cmd1.AddFlag(&test, "test", false, "t", "testing")
-
-cmd2 := argue.Command{
-    CommandIds: []string{"cmd2"},
-    Run: func(args []string) error {
-        fmt.Printf("Running CMD2")
-        return nil
-    },
-}
-
-/*
- * root
- *  \__cmd1
- *      \__cmd2
- */
-cmd1.AddCmd(&cmd2)
-root.AddCmd(&cmd1)
-
-ar := argue.Argue{}
-
-err := ar.Run(&root)
 ```
