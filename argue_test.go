@@ -105,6 +105,38 @@ func TestSingleCommand(t *testing.T) {
 	}
 }
 
+func TestHierarchy(t *testing.T) {
+	a := Argue{}
+
+	// root command
+	root := Command{}
+	var rootFlag int
+	root.AddFlag(&rootFlag, "test", 1, "t", "test flag for root command")
+
+	// first command
+	cmd1 := createTestCmd("one", "o")
+	var flagOne bool
+	cmd1.AddFlag(&flagOne, "test", false, "t", "test flag for first command")
+
+	// subcommand
+	cmd2 := createTestCmd("two", "t")
+	var flagTwo string
+	cmd2.AddFlag(&flagTwo, "test", "default value", "t", "test flag for first subcommand")
+
+	cmd3 := createTestCmd("three", "th")
+
+	root.AddCmd(&cmd1)
+	cmd1.AddCmd(&cmd2)
+	cmd2.AddCmd(&cmd3)
+
+	t.Run("Flags", func(t *testing.T) {
+		err := a.RunWithArgs(&root, []string{"-t=5000", "one", "three", "-t=true", "two", "-t=learning", "three", "two"})
+		if err == nil {
+			t.Errorf("invalid syntax should have produced error")
+		}
+	})
+}
+
 func TestFlags(t *testing.T) {
 
 	a := Argue{}
