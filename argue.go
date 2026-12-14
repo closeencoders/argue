@@ -12,6 +12,8 @@ type Argue struct {
 	KillOnInvalidCmd bool
 	KillOnExecError  bool
 
+	PostRun func(args []string) error
+
 	cmdErrors []error
 }
 
@@ -33,7 +35,6 @@ func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
 	fCmds := make([]*foundCmd, 0, len(args)+1)
 	fCmds = append(fCmds, &foundCmd{foundId: "root", command: rootCmd})
 	cmdPos := 0
-
 	for argPos, arg := range args {
 
 		if a.KillOnInvalidCmd && len(a.cmdErrors) > 0 {
@@ -87,7 +88,14 @@ func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
 	if len(a.cmdErrors) > 0 {
 		return a.processErrors()
 	}
-	return a.execute(fCmds, args)
+	if err := a.execute(fCmds, args); err != nil {
+		return err
+	}
+	if a.PostRun != nil {
+		return a.PostRun(args)
+	}
+
+	return nil
 }
 
 func (a *Argue) execute(fCmds []*foundCmd, args []string) error {

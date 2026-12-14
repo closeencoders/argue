@@ -26,7 +26,7 @@ type foundCmd struct {
 
 var commandMap map[string]*Command
 
-func (c *Command) AddCommand(commands ...*Command) {
+func (c *Command) AddCmd(commands ...*Command) {
 	if commandMap == nil {
 		commandMap = make(map[string]*Command)
 	}

@@ -24,7 +24,7 @@ CLI arguments learning project. This code is not fully released and is subject t
 ## Example
 ```Go
 
-// The root command acts as the base application for pre-processing and misc flags
+// The root command acts as the base behavior for pre-processing and misc flags
 // The system will not check if you entered the root command and will be set to active.
 // e.g.  yourapp -flag -flag ... command -flag -flag ... subcommand -flag -flag ....
 root := Command{}
@@ -53,8 +53,8 @@ cmd2 := argue.Command{
  *  \__cmd1
  *      \__cmd2
  */
-cmd1.AddCommand(&cmd2)
-root.AddCommand(&cmd1)
+cmd1.AddCmd(&cmd2)
+root.AddCmd(&cmd1)
 
 ar := argue.Argue{}
 

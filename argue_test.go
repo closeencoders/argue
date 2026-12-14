@@ -70,7 +70,7 @@ func TestSingleCommand(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 
 			argue := Argue{}
-			test.rootCmd.AddCommand(&test.testCmd)
+			test.rootCmd.AddCmd(&test.testCmd)
 
 			err := argue.RunWithArgs(&test.rootCmd, test.args)
 
@@ -112,7 +112,7 @@ func TestFlags(t *testing.T) {
 	// root command
 	root := Command{}
 	var rootFlag int
-	root.AddFlag(&rootFlag, "test", 1, "t", "test flag for first command")
+	root.AddFlag(&rootFlag, "test", 1, "t", "test flag for root command")
 
 	// first command
 	cmd1 := createTestCmd("one", "o")
@@ -122,18 +122,18 @@ func TestFlags(t *testing.T) {
 	// subcommand
 	cmd2 := createTestCmd("two", "t")
 	var flagTwo string
-	cmd2.AddFlag(&flagTwo, "test", "default value", "t", "test flag for first command")
+	cmd2.AddFlag(&flagTwo, "test", "default value", "t", "test flag for first subcommand")
 
-	root.AddCommand(&cmd1)
-	cmd1.AddCommand(&cmd2)
+	root.AddCmd(&cmd1)
+	cmd1.AddCmd(&cmd2)
 
 	t.Run("Flags", func(t *testing.T) {
 		a.RunWithArgs(&root, []string{"-t=5000", "one", "-t=true", "two", "-t=learning"})
 		if rootFlag != 5000 {
-			t.Error("root flag was not parsed")
+			t.Error("root command flag was not parsed")
 		}
 		if flagOne != true {
-			t.Error("first flag was not parsed")
+			t.Error("first command flag was not parsed")
 		}
 		if flagTwo != "learning" {
 			t.Error("subcommand flag was not parsed")
