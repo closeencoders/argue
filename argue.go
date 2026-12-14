@@ -13,20 +13,18 @@ import (
 type Argue struct {
 	KillOnInvalidCmd bool
 	KillOnExecError  bool
-
-	output io.Writer
 }
 
 type Command struct {
 	CommandIds []string
 	commands   []*Command
 
-	flags *flag.FlagSet
-
 	Run func(args []string) error
 
-	isActive    bool
+	flags *flag.FlagSet
+
 	isProcessed bool
+	isActive    bool
 	isRun       bool
 }
 
@@ -54,6 +52,7 @@ func (c *Command) AddCommand(commands ...*Command) {
 }
 
 func (c *Command) AddFlag[T any](value *T, long string, defValue T, short string, usage string) {
+
 	if c.flags == nil {
 		flagSetName := "root"
 		if len(c.CommandIds) > 0 {
@@ -62,19 +61,23 @@ func (c *Command) AddFlag[T any](value *T, long string, defValue T, short string
 		c.flags = flag.NewFlagSet(flagSetName, flag.ContinueOnError)
 		c.flags.SetOutput(io.Discard)
 	}
+
 	switch v := any(value).(type) {
 	case *string:
 		def := any(defValue).(string)
 		c.flags.StringVar(v, long, def, usage)
 		c.flags.StringVar(v, short, def, usage)
+
 	case *bool:
 		def := any(defValue).(bool)
 		c.flags.BoolVar(v, long, def, usage)
 		c.flags.BoolVar(v, short, def, usage)
+
 	case *int:
 		def := any(defValue).(int)
 		c.flags.IntVar(v, long, def, usage)
 		c.flags.IntVar(v, short, def, usage)
+
 	default:
 		// TODO:
 		panic("invalid flag")
@@ -86,6 +89,12 @@ func (a *Argue) Run(rootCmd *Command) error {
 }
 
 func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
+	err := a.processCommands(rootCmd, args)
+	clear(commandMap)
+	return err
+}
+
+func (a *Argue) processCommands(rootCmd *Command, args []string) error {
 
 	if rootCmd == nil {
 		return fmt.Errorf("empty commands")
@@ -103,21 +112,18 @@ func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
 
 	for argPos, arg := range args {
 
-		if strings.Contains(arg, "#") || arg == "-" || arg == "--" {
-			cmdErrors = append(cmdErrors, fmt.Errorf("pos [%d]: invalid argument: %s", argPos+1, arg))
-			continue
+		if a.KillOnInvalidCmd && len(cmdErrors) > 0 {
+			break
 		}
 
 		prevFCmd := fCmds[cmdPos]
 
 		if strings.HasPrefix(arg, "-") {
-
 			if prevFCmd.command.flags == nil {
 				cmdErrors = append(cmdErrors, fmt.Errorf("pos [%d]: unknown flag: %s", argPos+1, arg))
 			} else {
 				prevFCmd.foundFlagIds = append(prevFCmd.foundFlagIds, arg)
 			}
-
 			continue
 		}
 		if len(prevFCmd.foundFlagIds) > 0 && prevFCmd.command.flags != nil {
@@ -171,9 +177,7 @@ func (a *Argue) execute(fCmds []*foundCmd, args []string) error {
 		}
 
 		err := fCmd.command.Run(args)
-
 		fCmd.command.isRun = true
-
 		if err != nil {
 			if a.KillOnExecError {
 				return err
