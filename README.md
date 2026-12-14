@@ -76,8 +76,7 @@ func main() {
 
 	cmd1.AddCmd(&cmd2)
 	root.AddCmd(&cmd1)
-
-    // Internally uses Go's standard library flags to test test to desired value.
+    // Internally used Go's standard library flags to test test to desired value.
     fmt.Println(test)
 
 	ar := argue.Argue{}
