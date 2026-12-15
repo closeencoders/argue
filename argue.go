@@ -92,7 +92,7 @@ func (a *Argue) parse(rootCmd *Command, args []string) ([]*foundCmd, error) {
 		foundCmds = append(foundCmds, &foundCmd{foundId: arg, command: cmd})
 
 		if !slices.Contains(prevFoundCmd.command.commands, cmd) {
-			a.addErr(argError{arg, argPos + 1, "invalid subcommand"})
+			a.addErr(argError{arg, argPos + 1, "invalid command"})
 			continue
 		}
 		if cmd.isActive {
