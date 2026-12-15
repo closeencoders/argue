@@ -18,12 +18,6 @@ type Command struct {
 	isRun       bool
 }
 
-type foundCmd struct {
-	foundId      string
-	foundFlagIds []string
-	command      *Command
-}
-
 var commandMap map[string]*Command
 
 func (c *Command) AddCmd(commands ...*Command) {

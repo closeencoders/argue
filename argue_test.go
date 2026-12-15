@@ -1,10 +1,11 @@
 package argue
 
 import (
+	"fmt"
 	"testing"
 )
 
-func TestSingleCommand(t *testing.T) {
+func TestSingleCommandActivation(t *testing.T) {
 
 	tests := []struct {
 		name string
@@ -105,72 +106,182 @@ func TestSingleCommand(t *testing.T) {
 	}
 }
 
-func TestHierarchy(t *testing.T) {
-	a := Argue{}
+// TODO: Only testing positions is not enough.
+// TODO: Flags need error positions
+func TestCommandParsing(t *testing.T) {
 
-	// root command
-	root := Command{}
-	var rootFlag int
-	root.AddFlag(&rootFlag, "test", 1, "t", "test flag for root command")
+	tests := []struct {
+		name    string
+		args    []string
+		errPos  []int
+		wantErr bool
+	}{
+		{
+			name:    "all valid commands",
+			args:    []string{"one", "two", "three"},
+			wantErr: false,
+		},
+		{
+			name:    "all invalid commands",
+			args:    []string{"three", "two", "one"},
+			errPos:  []int{1, 2, 3},
+			wantErr: true,
+		},
+		{
+			name:    "invalid second command",
+			args:    []string{"one", "zee"},
+			errPos:  []int{2},
+			wantErr: true,
+		},
+		{
+			name:    "duplicate second command",
+			args:    []string{"one", "one"},
+			errPos:  []int{2},
+			wantErr: true,
+		},
+		{
+			name:    "invalid third command",
+			args:    []string{"one", "two", "one"},
+			errPos:  []int{3},
+			wantErr: true,
+		},
+		{
+			name:    "duplicate third command",
+			args:    []string{"one", "two", "two"},
+			errPos:  []int{3},
+			wantErr: true,
+		},
+	}
 
-	// first command
-	cmd1 := createTestCmd("one", "o")
-	var flagOne bool
-	cmd1.AddFlag(&flagOne, "test", false, "t", "test flag for first command")
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 
-	// subcommand
-	cmd2 := createTestCmd("two", "t")
-	var flagTwo string
-	cmd2.AddFlag(&flagTwo, "test", "default value", "t", "test flag for first subcommand")
+			root := Command{}
+			cmd1 := createTestCmd("one", "o")
+			cmd2 := createTestCmd("two", "t")
+			// Unused leaf commands should not impact anything
+			cmd3 := createTestCmd("three", "th")
 
-	cmd3 := createTestCmd("three", "th")
+			root.AddCmd(&cmd1)
+			cmd1.AddCmd(&cmd2, &cmd3)
+			cmd2.AddCmd(&cmd3)
 
-	root.AddCmd(&cmd1)
-	cmd1.AddCmd(&cmd2)
-	cmd2.AddCmd(&cmd3)
+			a := Argue{}
 
-	t.Run("Flags", func(t *testing.T) {
-		err := a.RunWithArgs(&root, []string{"-t=5000", "one", "three", "-t=true", "two", "-t=learning", "three", "two"})
-		if err == nil {
-			t.Errorf("invalid syntax should have produced error")
-		}
-	})
+			err := a.RunWithArgs(&root, test.args)
+
+			if test.wantErr {
+
+				if err == nil {
+					t.Fatalf("expected error for flag test args: %s", test.args)
+				}
+				// TODO: this needs to be accessible externally without exposing too much so the tree of failures is easily accessible
+				joined, ok := err.(interface{ Unwrap() []error })
+				if !ok {
+					t.Fatalf("expected error for flag test args: %s", test.args)
+				}
+
+				errors := joined.Unwrap()
+				if len(errors) != len(test.errPos) {
+					t.Fatalf("expected more errors %v", errors)
+				}
+				for i, e := range joined.Unwrap() {
+					argError := e.(argError)
+					if test.errPos[i] != argError.pos {
+						fmt.Printf("error did not contain correct position %v\n", argError)
+					}
+				}
+
+				return
+			}
+			if !test.wantErr && err != nil {
+				t.Fatalf("unexpected error(s) for command parse test: %s err: %v", test.args, err)
+			}
+		})
+	}
 }
 
-func TestFlags(t *testing.T) {
+func TestFlagParsing(t *testing.T) {
 
-	a := Argue{}
+	tests := []struct {
+		name      string
+		args      []string
+		wantRoot  bool
+		wantFirst bool
+		wantSub   bool
+	}{
+		{
+			name:     "all commands flags",
+			args:     []string{"-t=5000", "one", "-t=true", "two", "-t=learning"},
+			wantRoot: true, wantFirst: true, wantSub: true,
+		},
+		{
+			name:     "first command flag only",
+			args:     []string{"one", "-t=true", "two"},
+			wantRoot: false, wantFirst: true, wantSub: false,
+		},
+		{
+			name:     "sub command flag only",
+			args:     []string{"one", "two", "-t=learning"},
+			wantRoot: false, wantFirst: false, wantSub: true,
+		},
+	}
 
-	// root command
-	root := Command{}
-	var rootFlag int
-	root.AddFlag(&rootFlag, "test", 1, "t", "test flag for root command")
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 
-	// first command
-	cmd1 := createTestCmd("one", "o")
-	var flagOne bool
-	cmd1.AddFlag(&flagOne, "test", false, "t", "test flag for first command")
+			rootDefault := 1
+			firstDefault := false
+			subDefault := "default value"
 
-	// subcommand
-	cmd2 := createTestCmd("two", "t")
-	var flagTwo string
-	cmd2.AddFlag(&flagTwo, "test", "default value", "t", "test flag for first subcommand")
+			root := Command{}
+			var rootFlag int
+			root.AddFlag(&rootFlag, "test", rootDefault, "t", "test flag for root command")
 
-	root.AddCmd(&cmd1)
-	cmd1.AddCmd(&cmd2)
+			cmd1 := createTestCmd("one", "o")
+			var flagOne bool
+			cmd1.AddFlag(&flagOne, "test", firstDefault, "t", "test flag for first command")
 
-	t.Run("Flags", func(t *testing.T) {
-		a.RunWithArgs(&root, []string{"-t=5000", "one", "-t=true", "two", "-t=learning"})
-		if rootFlag != 5000 {
-			t.Error("root command flag was not parsed")
-		}
-		if flagOne != true {
-			t.Error("first command flag was not parsed")
-		}
-		if flagTwo != "learning" {
-			t.Error("subcommand flag was not parsed")
-		}
-	})
+			// if the command name "t" look identical to the flag "t" the system will still detect the difference.
+			cmd2 := createTestCmd("two", "t")
+			var flagTwo string
+			cmd2.AddFlag(&flagTwo, "test", subDefault, "t", "test flag for first subcommand")
+
+			// Unused leaf command should not impact anything
+			cmd3 := createTestCmd("three", "t")
+
+			root.AddCmd(&cmd1, &cmd3)
+			cmd1.AddCmd(&cmd2, &cmd3)
+			cmd2.AddCmd(&cmd3)
+
+			a := Argue{}
+
+			if err := a.RunWithArgs(&root, test.args); err != nil {
+				t.Fatalf("unexpected error for flag test args: %s err: %v", test.args, err)
+			}
+
+			if test.wantRoot && rootFlag != 5000 {
+				t.Errorf("root command flag was not parsed %d", rootFlag)
+			}
+			if !test.wantRoot && rootFlag != rootDefault {
+				t.Errorf("root command flag was not defaulted %d", rootFlag)
+			}
+
+			if test.wantFirst && flagOne != true {
+				t.Errorf("first command flag was not parsed %t", flagOne)
+			}
+			if !test.wantFirst && flagOne != firstDefault {
+				t.Errorf("first command flag was not defaulted %t", flagOne)
+			}
+
+			if test.wantSub && flagTwo != "learning" {
+				t.Errorf("subcommand flag was not parsed %s", flagTwo)
+			}
+			if !test.wantSub && flagTwo != subDefault {
+				t.Errorf("subcommand flag was not defaulted %s", flagTwo)
+			}
+		})
+	}
 }
 
 func createTestCmd(name string, short string) Command {

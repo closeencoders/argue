@@ -17,6 +17,22 @@ type Argue struct {
 	cmdErrors []error
 }
 
+type foundCmd struct {
+	foundId      string
+	foundFlagIds []string
+	command      *Command
+}
+
+type argError struct {
+	arg string
+	pos int
+	msg string
+}
+
+func (e argError) Error() string {
+	return fmt.Sprintf("pos %d: %s: %s", e.pos, e.msg, e.arg)
+}
+
 func (a *Argue) Run(rootCmd *Command) error {
 	return a.RunWithArgs(rootCmd, os.Args[1:])
 }
@@ -44,13 +60,10 @@ func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
 
 func (a *Argue) parse(rootCmd *Command, args []string) ([]*foundCmd, error) {
 
-	foundCmds := make([]*foundCmd, 0, len(args)+1)
 	rootCmd.isActive = true
-	foundCmds = append(foundCmds, &foundCmd{foundId: "root", command: rootCmd})
-
+	foundCmds := []*foundCmd{{foundId: "root", command: rootCmd}}
 	cmdPos := 0
 	for argPos, arg := range args {
-
 		if a.KillOnInvalidCmd && len(a.cmdErrors) > 0 {
 			break
 		}
@@ -59,36 +72,37 @@ func (a *Argue) parse(rootCmd *Command, args []string) ([]*foundCmd, error) {
 
 		if strings.HasPrefix(arg, "-") {
 			if prevFoundCmd.command.flags == nil {
-				a.cmdErrors = append(a.cmdErrors, fmt.Errorf("pos [%d]: unknown flag: %s", argPos+1, arg))
+				a.addErr(argError{arg, argPos + 1, "unknown flag"})
 			} else {
 				prevFoundCmd.foundFlagIds = append(prevFoundCmd.foundFlagIds, arg)
 			}
 			continue
 		}
-
 		a.parseFlags(prevFoundCmd)
 
 		cmd, ok := commandMap[arg]
+		cmdPos++
+
+		// TODO: I might just put the errors inside the found commands, name it something else, and treat them like tokens. Not sure.
 		if !ok {
-			a.cmdErrors = append(a.cmdErrors, fmt.Errorf("pos [%d]: unknown command: %s", argPos+1, arg))
+			foundCmds = append(foundCmds, &foundCmd{foundId: arg, command: &Command{}})
+			a.addErr(argError{arg, argPos + 1, "unknown command"})
 			continue
 		}
+		foundCmds = append(foundCmds, &foundCmd{foundId: arg, command: cmd})
+
 		if !slices.Contains(prevFoundCmd.command.commands, cmd) {
-			a.cmdErrors = append(a.cmdErrors, fmt.Errorf("pos [%d]: invalid sub command: %s for command: %s", argPos+1, arg, prevFoundCmd.foundId))
+			a.addErr(argError{arg, argPos + 1, "invalid subcommand"})
 			continue
 		}
 		if cmd.isActive {
-			a.cmdErrors = append(a.cmdErrors, fmt.Errorf("pos [%d]: duplicate command: %s", argPos+1, arg))
+			a.addErr(argError{arg, argPos + 1, "duplicate command"})
 			continue
 		}
 
 		cmd.isActive = true
-		foundCmds = append(foundCmds, &foundCmd{foundId: arg, command: cmd})
-		cmdPos++
 	}
-
-	prevFCmd := foundCmds[cmdPos]
-	a.parseFlags(prevFCmd)
+	a.parseFlags(foundCmds[cmdPos])
 
 	if len(a.cmdErrors) > 0 {
 		return nil, a.getErrors()
@@ -115,17 +129,20 @@ func (a *Argue) execute(fCmds []*foundCmd, args []string) error {
 		err := fCmd.command.Run(args)
 		fCmd.command.isRun = true
 		if err != nil {
-			a.cmdErrors = append(a.cmdErrors, fmt.Errorf("command failed: %w", err))
+			a.addErr(fmt.Errorf("command failed: %w", err))
 			if a.KillOnExecError {
 				break
 			}
 		}
 	}
-
 	if len(a.cmdErrors) > 0 {
 		return a.getErrors()
 	}
 	return nil
+}
+
+func (a *Argue) addErr(err error) {
+	a.cmdErrors = append(a.cmdErrors, err)
 }
 
 func (a *Argue) getErrors() error {
