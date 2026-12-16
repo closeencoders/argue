@@ -3,6 +3,7 @@ package argue
 import (
 	"fmt"
 	"testing"
+	"time"
 )
 
 func TestSingleCommandActivation(t *testing.T) {
@@ -282,6 +283,79 @@ func TestFlagParsing(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestOptionalAsyncSuccess(t *testing.T) {
+
+	root := Command{}
+
+	cmd1 := createTestCmd("test1", "t1")
+	cmd1.Run = func(args []string) error {
+		return nil
+	}
+	cmd1.IsAsync = true
+
+	cmd2 := createTestCmd("test2", "t2")
+	cmd2.Run = func(args []string) error {
+		return nil
+	}
+	cmd2.IsAsync = true
+
+	root.AddCmd(&cmd1)
+	cmd1.AddCmd(&cmd2)
+
+	dt := time.Now()
+
+	t.Run("optional async prototype test", func(t *testing.T) {
+
+		a := Argue{}
+
+		err := a.RunWithArgs(&root, []string{"test1", "test2"})
+
+		if err != nil {
+			t.Errorf("unexpected error while testing optional async %v", err)
+		}
+		if !cmd1.isRun {
+			t.Errorf("cmd1 was not run in async test")
+		}
+		if !cmd2.isRun {
+			t.Errorf("cmd2 was not run in async test")
+		}
+	})
+
+	end := time.Since(dt)
+
+	fmt.Printf("time %s", end)
+
+}
+
+func TestOptionalAsyncFailure(t *testing.T) {
+
+	root := Command{}
+
+	cmd1 := createTestCmd("test1", "t1")
+	cmd1.IsAsync = true
+
+	cmd2 := createTestCmd("test2", "t2")
+	cmd2.Run = func(args []string) error {
+		return fmt.Errorf("command 2 test failure")
+	}
+	cmd2.IsAsync = true
+
+	root.AddCmd(&cmd1)
+	cmd1.AddCmd(&cmd2)
+
+	t.Run("optional async prototype test", func(t *testing.T) {
+
+		a := Argue{}
+
+		err := a.RunWithArgs(&root, []string{"test1", "test2"})
+
+		if err == nil {
+			t.Errorf("expected error while testing optional async")
+		}
+	})
+
 }
 
 func createTestCmd(name string, short string) Command {

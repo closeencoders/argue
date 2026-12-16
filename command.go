@@ -16,6 +16,8 @@ type Command struct {
 	isProcessed bool
 	isActive    bool
 	isRun       bool
+
+	IsAsync bool
 }
 
 var commandMap map[string]*Command

@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 )
 
 type Argue struct {
@@ -15,6 +16,8 @@ type Argue struct {
 	PostRun func(args []string) error
 
 	cmdErrors []error
+
+	allAsync bool
 }
 
 type foundCmd struct {
@@ -120,25 +123,55 @@ func (a *Argue) parseFlags(foundCmd *foundCmd) {
 }
 
 func (a *Argue) execute(fCmds []*foundCmd, args []string) error {
+
+	var wg sync.WaitGroup
+	ch := make(chan error)
+
 	for _, fCmd := range fCmds {
 		fCmd.command.isProcessed = true
 		if fCmd.command.Run == nil {
 			continue
 		}
 
-		err := fCmd.command.Run(args)
-		fCmd.command.isRun = true
-		if err != nil {
-			a.addErr(fmt.Errorf("command failed: %w", err))
-			if a.KillOnExecError {
-				break
+		var err error
+		if fCmd.command.IsAsync || a.allAsync {
+
+			wg.Add(1)
+			go asyncRun(fCmd, args, ch, &wg)
+
+		} else {
+			err = fCmd.command.Run(args)
+			fCmd.command.isRun = true
+			if err != nil {
+				a.addErr(fmt.Errorf("command failed: %w", err))
+				if a.KillOnExecError {
+					break
+				}
 			}
 		}
 	}
+
+	go func() {
+		wg.Wait()
+		close(ch)
+	}()
+
+	for err := range ch {
+		if err != nil {
+			a.addErr(err)
+		}
+	}
+
 	if len(a.cmdErrors) > 0 {
 		return a.getErrors()
 	}
 	return nil
+}
+
+func asyncRun(fCmd *foundCmd, args []string, ch chan<- error, wg *sync.WaitGroup) {
+	defer wg.Done()
+	fCmd.command.isRun = true
+	ch <- fCmd.command.Run(args)
 }
 
 func (a *Argue) addErr(err error) {
