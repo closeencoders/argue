@@ -133,20 +133,18 @@ func (a *Argue) execute(fCmds []*foundCmd, args []string) error {
 			continue
 		}
 
-		var err error
 		if fCmd.command.IsAsync || a.allAsync {
-
 			wg.Add(1)
 			go asyncRun(fCmd, args, ch, &wg)
+			continue
+		}
 
-		} else {
-			err = fCmd.command.Run(args)
-			fCmd.command.isRun = true
-			if err != nil {
-				a.addErr(fmt.Errorf("command failed: %w", err))
-				if a.KillOnExecError {
-					break
-				}
+		err := fCmd.command.Run(args)
+		fCmd.command.isRun = true
+		if err != nil {
+			a.addErr(fmt.Errorf("command failed: %w", err))
+			if a.KillOnExecError {
+				break
 			}
 		}
 	}
@@ -170,8 +168,8 @@ func (a *Argue) execute(fCmds []*foundCmd, args []string) error {
 
 func asyncRun(fCmd *foundCmd, args []string, ch chan<- error, wg *sync.WaitGroup) {
 	defer wg.Done()
-	fCmd.command.isRun = true
 	ch <- fCmd.command.Run(args)
+	fCmd.command.isRun = true
 }
 
 func (a *Argue) addErr(err error) {
