@@ -71,36 +71,40 @@ func TestSingleCommandActivation(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 
-			argue := Argue{}
+			testCmdIsRun := false
+			test.testCmd.Run = func(args []string) error {
+				testCmdIsRun = true
+				return nil
+			}
+			testRootIsRun := false
+			test.rootCmd.Run = func(args []string) error {
+				testRootIsRun = true
+				return nil
+			}
 			test.rootCmd.AddCmd(&test.testCmd)
 
-			err := argue.RunWithArgs(&test.rootCmd, test.args)
+			a := Argue{}
+			err := a.RunWithArgs(&test.rootCmd, test.args)
 
-			if !test.rootCmd.isActive {
-				t.Error("root cmd should be true by default")
-			}
 			if test.wantRun {
 				if err != nil {
 					t.Fatalf("unexpected error on command: %v", err)
 				}
-				if !test.rootCmd.isProcessed {
+				if !testRootIsRun {
 					t.Error("expected root command was not invoked")
 				}
-				if !test.testCmd.isActive {
+				if !testCmdIsRun {
 					t.Error("expected command was not set active")
-				}
-				if !test.testCmd.isProcessed {
-					t.Errorf("expected command was not invoked")
 				}
 			} else {
 				if err == nil {
 					t.Fatal("expected error on invalid command")
 				}
-				if test.testCmd.isActive {
-					t.Error("expected command should not be set active")
+				if testRootIsRun {
+					t.Error("expected root command should have been invoked")
 				}
-				if test.testCmd.isProcessed {
-					t.Error("expected command should not be invoked")
+				if testCmdIsRun {
+					t.Error("expected command should have been invoked")
 				}
 			}
 		})
@@ -243,7 +247,7 @@ func TestFlagParsing(t *testing.T) {
 			var flagOne bool
 			cmd1.AddFlag(&flagOne, "test", firstDefault, "t", "test flag for first command")
 
-			// if the command name "t" look identical to the flag "t" the system will still detect the difference.
+			// if the command name "t" looks identical to the flag "-t" the system will still detect the difference.
 			cmd2 := createTestCmd("two", "t")
 			var flagTwo string
 			cmd2.AddFlag(&flagTwo, "test", subDefault, "t", "test flag for first subcommand")
@@ -290,13 +294,17 @@ func TestOptionalAsyncSuccess(t *testing.T) {
 	root := Command{}
 
 	cmd1 := createTestCmd("test1", "t1")
+	cmd1IsRun := false
 	cmd1.Run = func(args []string) error {
+		cmd1IsRun = true
 		return nil
 	}
 	cmd1.IsAsync = true
 
 	cmd2 := createTestCmd("test2", "t2")
+	cmd2IsRun := false
 	cmd2.Run = func(args []string) error {
+		cmd2IsRun = true
 		return nil
 	}
 	cmd2.IsAsync = true
@@ -309,16 +317,15 @@ func TestOptionalAsyncSuccess(t *testing.T) {
 	t.Run("optional async prototype test", func(t *testing.T) {
 
 		a := Argue{}
-
 		err := a.RunWithArgs(&root, []string{"test1", "test2"})
 
 		if err != nil {
 			t.Errorf("unexpected error while testing optional async %v", err)
 		}
-		if !cmd1.isRun {
+		if !cmd1IsRun {
 			t.Errorf("cmd1 was not run in async test")
 		}
-		if !cmd2.isRun {
+		if !cmd2IsRun {
 			t.Errorf("cmd2 was not run in async test")
 		}
 	})

@@ -63,12 +63,14 @@ func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
 
 func (a *Argue) parse(rootCmd *Command, args []string) ([]*foundCmd, error) {
 
-	rootCmd.isActive = true
+	activeMap := make(map[*Command]*Command)
 	foundCmds := []*foundCmd{{foundId: "root", command: rootCmd}}
 	cmdPos := 0
+
 	for argPos, arg := range args {
+
 		if a.KillOnInvalidCmd && len(a.cmdErrors) > 0 {
-			break
+			return nil, a.getErrors()
 		}
 
 		prevFoundCmd := foundCmds[cmdPos]
@@ -86,7 +88,6 @@ func (a *Argue) parse(rootCmd *Command, args []string) ([]*foundCmd, error) {
 		cmd, ok := commandMap[arg]
 		cmdPos++
 
-		// TODO: I might just put the errors inside the found commands, name it something else, and treat them like tokens. Not sure.
 		if !ok {
 			foundCmds = append(foundCmds, &foundCmd{foundId: arg, command: &Command{}})
 			a.addErr(argError{arg, argPos + 1, "unknown command"})
@@ -98,12 +99,12 @@ func (a *Argue) parse(rootCmd *Command, args []string) ([]*foundCmd, error) {
 			a.addErr(argError{arg, argPos + 1, "invalid command"})
 			continue
 		}
-		if cmd.isActive {
+		if _, ok := activeMap[cmd]; ok {
 			a.addErr(argError{arg, argPos + 1, "duplicate command"})
 			continue
 		}
 
-		cmd.isActive = true
+		activeMap[cmd] = cmd
 	}
 	a.parseFlags(foundCmds[cmdPos])
 
@@ -128,7 +129,6 @@ func (a *Argue) execute(fCmds []*foundCmd, args []string) error {
 	ch := make(chan error)
 
 	for _, fCmd := range fCmds {
-		fCmd.command.isProcessed = true
 		if fCmd.command.Run == nil {
 			continue
 		}
@@ -140,7 +140,6 @@ func (a *Argue) execute(fCmds []*foundCmd, args []string) error {
 		}
 
 		err := fCmd.command.Run(args)
-		fCmd.command.isRun = true
 		if err != nil {
 			a.addErr(fmt.Errorf("command failed: %w", err))
 			if a.KillOnExecError {
@@ -169,7 +168,6 @@ func (a *Argue) execute(fCmds []*foundCmd, args []string) error {
 func asyncRun(fCmd *foundCmd, args []string, ch chan<- error, wg *sync.WaitGroup) {
 	defer wg.Done()
 	ch <- fCmd.command.Run(args)
-	fCmd.command.isRun = true
 }
 
 func (a *Argue) addErr(err error) {

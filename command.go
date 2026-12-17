@@ -13,10 +13,6 @@ type Command struct {
 
 	flags *flag.FlagSet
 
-	isProcessed bool
-	isActive    bool
-	isRun       bool
-
 	IsAsync bool
 }
 
