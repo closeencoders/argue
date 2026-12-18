@@ -1,12 +1,13 @@
 package argue
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 )
 
-func TestSingleCommandActivation(t *testing.T) {
+func TestSingleCommandExecution(t *testing.T) {
 
 	tests := []struct {
 		name string
@@ -88,7 +89,7 @@ func TestSingleCommandActivation(t *testing.T) {
 
 			if test.wantRun {
 				if err != nil {
-					t.Fatalf("unexpected error on command: %v", err)
+					t.Errorf("unexpected error on command: %v", err)
 				}
 				if !testRootIsRun {
 					t.Error("expected root command was not invoked")
@@ -98,7 +99,7 @@ func TestSingleCommandActivation(t *testing.T) {
 				}
 			} else {
 				if err == nil {
-					t.Fatal("expected error on invalid command")
+					t.Error("expected error on invalid command")
 				}
 				if testRootIsRun {
 					t.Error("expected root command should have been invoked")
@@ -129,31 +130,31 @@ func TestCommandParsing(t *testing.T) {
 		{
 			name:    "all invalid commands",
 			args:    []string{"three", "two", "one"},
-			errPos:  []int{1, 2, 3},
+			errPos:  []int{0, 1, 2},
 			wantErr: true,
 		},
 		{
 			name:    "invalid second command",
 			args:    []string{"one", "zee"},
-			errPos:  []int{2},
+			errPos:  []int{1},
 			wantErr: true,
 		},
 		{
 			name:    "duplicate second command",
 			args:    []string{"one", "one"},
-			errPos:  []int{2},
+			errPos:  []int{1},
 			wantErr: true,
 		},
 		{
 			name:    "invalid third command",
 			args:    []string{"one", "two", "one"},
-			errPos:  []int{3},
+			errPos:  []int{2},
 			wantErr: true,
 		},
 		{
 			name:    "duplicate third command",
 			args:    []string{"one", "two", "two"},
-			errPos:  []int{3},
+			errPos:  []int{2},
 			wantErr: true,
 		},
 	}
@@ -180,20 +181,18 @@ func TestCommandParsing(t *testing.T) {
 				if err == nil {
 					t.Fatalf("expected error for flag test args: %s", test.args)
 				}
-				// TODO: this needs to be accessible externally without exposing too much so the tree of failures is easily accessible
-				joined, ok := err.(interface{ Unwrap() []error })
-				if !ok {
-					t.Fatalf("expected error for flag test args: %s", test.args)
+
+				parseErrors := err.Unwrap()
+				if len(err.Unwrap()) != len(test.errPos) {
+					t.Fatalf("invalid number of expected errors %v", err)
 				}
 
-				errors := joined.Unwrap()
-				if len(errors) != len(test.errPos) {
-					t.Fatalf("expected more errors %v", errors)
-				}
-				for i, e := range joined.Unwrap() {
-					argError := e.(argError)
-					if test.errPos[i] != argError.pos {
-						fmt.Printf("error did not contain correct position %v\n", argError)
+				for i, pos := range test.errPos {
+					argError := parseErrors[i]
+					if pErr, ok := errors.AsType[*parseError](argError); ok {
+						if pErr.pos != pos {
+							fmt.Printf("error did not contain correct position %v\n", argError)
+						}
 					}
 				}
 
@@ -241,16 +240,19 @@ func TestFlagParsing(t *testing.T) {
 
 			root := Command{}
 			var rootFlag int
-			root.AddFlag(&rootFlag, "test", rootDefault, "t", "test flag for root command")
+			root.Flags().IntVar(&rootFlag, "test", rootDefault, "t", "test flag for root command")
 
 			cmd1 := createTestCmd("one", "o")
 			var flagOne bool
-			cmd1.AddFlag(&flagOne, "test", firstDefault, "t", "test flag for first command")
+			// var unusedFlagOn string
+
+			cmd1.Flags().BoolVar(&flagOne, "test", firstDefault, "t", "test flag for first command")
+			// StringFlag(&unusedFlagOn, "unused", "unused", "u", "test flag for first command that should not be used")
 
 			// if the command name "t" looks identical to the flag "-t" the system will still detect the difference.
 			cmd2 := createTestCmd("two", "t")
 			var flagTwo string
-			cmd2.AddFlag(&flagTwo, "test", subDefault, "t", "test flag for first subcommand")
+			cmd2.Flags().StringVar(&flagTwo, "test", subDefault, "t", "test flag for first subcommand")
 
 			// Unused leaf command should not impact anything
 			cmd3 := createTestCmd("three", "t")

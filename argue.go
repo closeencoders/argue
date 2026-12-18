@@ -1,7 +1,6 @@
 package argue
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -12,118 +11,106 @@ import (
 type Argue struct {
 	KillOnInvalidCmd bool
 	KillOnExecError  bool
-
-	PostRun func(args []string) error
-
-	cmdErrors []error
-
-	allAsync bool
+	AllAsync         bool
 }
 
-type foundCmd struct {
-	foundId      string
-	foundFlagIds []string
-	command      *Command
+type parsedCmd struct {
+	id      string
+	flagIds []string
+	command *Command
 }
 
-type argError struct {
-	arg string
-	pos int
-	msg string
-}
-
-func (e argError) Error() string {
-	return fmt.Sprintf("pos %d: %s: %s", e.pos, e.msg, e.arg)
-}
-
-func (a *Argue) Run(rootCmd *Command) error {
+func (a *Argue) Run(rootCmd *Command) errorHandler {
 	return a.RunWithArgs(rootCmd, os.Args[1:])
 }
 
-func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
+func (a *Argue) RunWithArgs(rootCmd *Command, args []string) errorHandler {
+
+	errs := &argErrorHandler{}
+
 	if rootCmd == nil {
-		return fmt.Errorf("empty commands")
-	}
-	if len(args) == 0 {
-		return fmt.Errorf("empty args")
+		return errs.addErr(fmt.Errorf("empty commands"))
 	}
 
-	foundCmds, err := a.parse(rootCmd, args)
+	parsedCmds, err := a.parse(rootCmd, args)
 	if err != nil {
 		return err
 	}
-	if err := a.execute(foundCmds, args); err != nil {
+
+	if err := a.execute(parsedCmds, args); err != nil {
 		return err
 	}
-	if a.PostRun != nil {
-		return a.PostRun(args)
-	}
+
 	return nil
 }
 
-func (a *Argue) parse(rootCmd *Command, args []string) ([]*foundCmd, error) {
+func (a *Argue) parse(rootCmd *Command, args []string) ([]*parsedCmd, errorHandler) {
 
+	errs := &argErrorHandler{}
 	activeMap := make(map[*Command]*Command)
-	foundCmds := []*foundCmd{{foundId: "root", command: rootCmd}}
-	cmdPos := 0
+	parsedCmds := []*parsedCmd{{id: "root", command: rootCmd}}
 
 	for argPos, arg := range args {
 
-		if a.KillOnInvalidCmd && len(a.cmdErrors) > 0 {
-			return nil, a.getErrors()
+		if a.KillOnInvalidCmd && len(errs.allErrors) > 0 {
+			return nil, errs
 		}
 
-		prevFoundCmd := foundCmds[cmdPos]
+		prev := parsedCmds[len(parsedCmds)-1]
 
 		if strings.HasPrefix(arg, "-") {
-			if prevFoundCmd.command.flags == nil {
-				a.addErr(argError{arg, argPos + 1, "unknown flag"})
+			if !prev.command.hasFlags() {
+				errs.addErr(&parseError{arg, argPos, "unknown flag"})
 			} else {
-				prevFoundCmd.foundFlagIds = append(prevFoundCmd.foundFlagIds, arg)
+				// TODO: account for spaces (--port 8080  vs.  --port=8080  vs.  --port = 8080)
+				// TODO: account for combined shorthand flags (-a -v -s  vs.  -avs)
+				prev.flagIds = append(prev.flagIds, arg)
 			}
 			continue
 		}
-		a.parseFlags(prevFoundCmd)
+
+		if len(prev.flagIds) > 0 || prev.command.hasFlags() {
+			if err := prev.command.ParseFlags(prev.flagIds); err != nil {
+				errs.addErr(err)
+			}
+		}
 
 		cmd, ok := commandMap[arg]
-		cmdPos++
-
 		if !ok {
-			foundCmds = append(foundCmds, &foundCmd{foundId: arg, command: &Command{}})
-			a.addErr(argError{arg, argPos + 1, "unknown command"})
+			parsedCmds = append(parsedCmds, &parsedCmd{id: arg, command: &Command{}})
+			errs.addErr(&parseError{arg, argPos, "unknown command"})
 			continue
 		}
-		foundCmds = append(foundCmds, &foundCmd{foundId: arg, command: cmd})
+		parsedCmds = append(parsedCmds, &parsedCmd{id: arg, command: cmd})
 
-		if !slices.Contains(prevFoundCmd.command.commands, cmd) {
-			a.addErr(argError{arg, argPos + 1, "invalid command"})
+		if !slices.Contains(prev.command.commands, cmd) {
+			errs.addErr(&parseError{arg, argPos, "invalid command"})
 			continue
 		}
 		if _, ok := activeMap[cmd]; ok {
-			a.addErr(argError{arg, argPos + 1, "duplicate command"})
+			errs.addErr(&parseError{arg, argPos, "duplicate command"})
 			continue
 		}
 
 		activeMap[cmd] = cmd
 	}
-	a.parseFlags(foundCmds[cmdPos])
 
-	if len(a.cmdErrors) > 0 {
-		return nil, a.getErrors()
+	prev := parsedCmds[len(parsedCmds)-1]
+	if len(prev.flagIds) > 0 || prev.command.hasFlags() {
+		if err := prev.command.ParseFlags(prev.flagIds); err != nil {
+			errs.addErr(err)
+		}
 	}
-	return foundCmds, nil
+
+	if len(errs.allErrors) > 0 {
+		return nil, errs
+	}
+	return parsedCmds, nil
 }
 
-func (a *Argue) parseFlags(foundCmd *foundCmd) {
-	if len(foundCmd.foundFlagIds) == 0 || foundCmd.command.flags == nil {
-		return
-	}
-	if err := foundCmd.command.flags.Parse(foundCmd.foundFlagIds); err != nil {
-		a.cmdErrors = append(a.cmdErrors, err)
-	}
-}
+func (a *Argue) execute(fCmds []*parsedCmd, args []string) errorHandler {
 
-func (a *Argue) execute(fCmds []*foundCmd, args []string) error {
+	errs := &argErrorHandler{}
 
 	var wg sync.WaitGroup
 	ch := make(chan error)
@@ -133,7 +120,7 @@ func (a *Argue) execute(fCmds []*foundCmd, args []string) error {
 			continue
 		}
 
-		if fCmd.command.IsAsync || a.allAsync {
+		if fCmd.command.IsAsync || a.AllAsync {
 			wg.Add(1)
 			go asyncRun(fCmd, args, ch, &wg)
 			continue
@@ -141,7 +128,7 @@ func (a *Argue) execute(fCmds []*foundCmd, args []string) error {
 
 		err := fCmd.command.Run(args)
 		if err != nil {
-			a.addErr(fmt.Errorf("command failed: %w", err))
+			errs.addErr(fmt.Errorf("command failed: %w", err))
 			if a.KillOnExecError {
 				break
 			}
@@ -155,27 +142,17 @@ func (a *Argue) execute(fCmds []*foundCmd, args []string) error {
 
 	for err := range ch {
 		if err != nil {
-			a.addErr(err)
+			errs.addErr(fmt.Errorf("async command failed: %w", err))
 		}
 	}
 
-	if len(a.cmdErrors) > 0 {
-		return a.getErrors()
+	if len(errs.allErrors) > 0 {
+		return errs
 	}
 	return nil
 }
 
-func asyncRun(fCmd *foundCmd, args []string, ch chan<- error, wg *sync.WaitGroup) {
+func asyncRun(fCmd *parsedCmd, args []string, ch chan<- error, wg *sync.WaitGroup) {
 	defer wg.Done()
 	ch <- fCmd.command.Run(args)
-}
-
-func (a *Argue) addErr(err error) {
-	a.cmdErrors = append(a.cmdErrors, err)
-}
-
-func (a *Argue) getErrors() error {
-	err := errors.Join(a.cmdErrors...)
-	clear(a.cmdErrors)
-	return err
 }
