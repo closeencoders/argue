@@ -52,7 +52,7 @@ func (a *Argue) parse(rootCmd *Command, args []string) ([]*parsedCmd, errorHandl
 
 	for argPos, arg := range args {
 
-		if a.KillOnInvalidCmd && len(errs.allErrors) > 0 {
+		if a.KillOnInvalidCmd && len(errs.Unwrap()) > 0 {
 			return nil, errs
 		}
 
@@ -69,10 +69,8 @@ func (a *Argue) parse(rootCmd *Command, args []string) ([]*parsedCmd, errorHandl
 			continue
 		}
 
-		if len(prev.flagIds) > 0 || prev.command.hasFlags() {
-			if err := prev.command.ParseFlags(prev.flagIds); err != nil {
-				errs.addErr(err)
-			}
+		if err := a.parseFlags(prev); err != nil {
+			errs.addErr(err)
 		}
 
 		cmd, ok := commandMap[arg]
@@ -96,16 +94,23 @@ func (a *Argue) parse(rootCmd *Command, args []string) ([]*parsedCmd, errorHandl
 	}
 
 	prev := parsedCmds[len(parsedCmds)-1]
-	if len(prev.flagIds) > 0 || prev.command.hasFlags() {
-		if err := prev.command.ParseFlags(prev.flagIds); err != nil {
-			errs.addErr(err)
-		}
+	if err := a.parseFlags(prev); err != nil {
+		errs.addErr(err)
 	}
 
-	if len(errs.allErrors) > 0 {
+	if len(errs.Unwrap()) > 0 {
 		return nil, errs
 	}
 	return parsedCmds, nil
+}
+
+func (a *Argue) parseFlags(cmd *parsedCmd) error {
+	if len(cmd.flagIds) > 0 || cmd.command.hasFlags() {
+		if err := cmd.command.ParseFlags(cmd.flagIds); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (a *Argue) execute(fCmds []*parsedCmd, args []string) errorHandler {
@@ -146,7 +151,7 @@ func (a *Argue) execute(fCmds []*parsedCmd, args []string) errorHandler {
 		}
 	}
 
-	if len(errs.allErrors) > 0 {
+	if len(errs.Unwrap()) > 0 {
 		return errs
 	}
 	return nil
