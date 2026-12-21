@@ -26,16 +26,16 @@
 
 # Argue
 
-Argue is a learning project for building command-line interfaces with nested commands and flags. The project is still under development, so its API and behavior may change.
+Argue is a **learning** project for building command-line interfaces with nested commands and flags. The project is still under development, so its API and behavior and documentation is subject to change.
 
 ## Example
 
 The root command provides the base behavior for preprocessing and miscellaneous flags. It is activated automatically, users do not need to enter a root command explicitly.
 
-For example, a command line could contain root-level flags, followed by a command and its flags, then a subcommand and its flags. Internally, Go's standard library flags will set the provided pointer to the desired value.
+For example, the usage of a tool could contain root-level flags, followed by a command and its flags, then a subcommand and its flags. Internally, Go's standard library flags will set the provided pointer to the desired value.
 
 ```text
-yourapp -flag -flag command -flag -flag subcommand -flag -flag
+myapp -flag -flag command -flag -flag subcommand -flag -flag
 ```
 
 ## Example
