@@ -15,21 +15,27 @@
             <td><a href="https://github.com/closeencoders/argue/actions/workflows/go.yml?query=branch%3Amain"><img src="https://github.com/closeencoders/argue/actions/workflows/go.yml/badge.svg?branch=main" alt="Main Status"></a></td>
             <td><a href="https://github.com/closeencoders/argue/actions"><img src="https://raw.githubusercontent.com/closeencoders/argue/badges/.badges/main/coverage.svg?branch=main" alt="Main Coverage"></a></td>
         </tr>
+		<tr>
+            <td><a href="https://github.com/closeencoders/argue/tree/dev">dev</a></td>
+            <td><a href="https://github.com/closeencoders/argue/blob/dev/go.mod"><img src="https://img.shields.io/github/go-mod/go-version/closeencoders/argue.svg" alt="Dev Go Version"></a></td>
+            <td><a href="https://github.com/closeencoders/argue/actions/workflows/go.yml?query=branch%3Adev"><img src="https://github.com/closeencoders/argue/actions/workflows/go.yml/badge.svg?branch=dev" alt="Dev Status"></a></td>
+            <td><a href="https://github.com/closeencoders/argue/actions"><img src="https://raw.githubusercontent.com/closeencoders/argue/badges/.badges/dev/coverage.svg?branch=dev" alt="Dev Coverage"></a></td>
+        </tr>
     </tbody>
 </table>
 
 # Argue
 
-Argue is a learning project for building command-line interfaces with nested commands and flags. The project is still under development, so its API and behavior may change.
+Argue is a **learning** project for building command-line interfaces with nested commands and flags. The project is still under development, so its API and behavior and documentation is subject to change.
 
 ## Example
 
 The root command provides the base behavior for preprocessing and miscellaneous flags. It is activated automatically, users do not need to enter a root command explicitly.
 
-For example, a command line could contain root-level flags, followed by a command and its flags, then a subcommand and its flags. Internally, Go's standard library flags will set flags to the desired value.
+For example, the usage of a tool could contain root-level flags, followed by a command and its flags, then a subcommand and its flags. Internally, Go's standard library flags will set the provided pointer to the desired value.
 
 ```text
-yourapp -flag -flag command -flag -flag subcommand -flag -flag
+myapp -flag -flag command -flag -flag subcommand -flag -flag
 ```
 
 ## Example
