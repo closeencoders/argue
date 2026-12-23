@@ -184,20 +184,22 @@ func TestCommandParsing(t *testing.T) {
 
 				parseErrors := err.Unwrap()
 				if len(err.Unwrap()) != len(test.errPos) {
-					t.Fatalf("invalid number of expected errors %v", err)
-				}
-
-				for i, pos := range test.errPos {
-					argError := parseErrors[i]
-					if pErr, ok := errors.AsType[*parseError](argError); ok {
-						if pErr.pos != pos {
-							fmt.Printf("error did not contain correct position %v\n", argError)
+					t.Errorf("invalid number of expected errors wnt: %d got: %d, err: %v",
+						len(test.errPos), len(err.Unwrap()), err)
+				} else {
+					for i, pos := range test.errPos {
+						argError := parseErrors[i]
+						if pErr, ok := errors.AsType[*parseError](argError); ok {
+							if pErr.pos != pos {
+								fmt.Printf("error did not contain correct position %v\n", argError)
+							}
 						}
 					}
 				}
 
 				return
 			}
+
 			if !test.wantErr && err != nil {
 				t.Fatalf("unexpected error(s) for command parse test: %s err: %v", test.args, err)
 			}
@@ -268,24 +270,24 @@ func TestFlagParsing(t *testing.T) {
 			}
 
 			if test.wantRoot && rootFlag != 5000 {
-				t.Errorf("root command flag was not parsed %d", rootFlag)
+				t.Errorf("root command flag was not parsed: %d", rootFlag)
 			}
 			if !test.wantRoot && rootFlag != rootDefault {
-				t.Errorf("root command flag was not defaulted %d", rootFlag)
+				t.Errorf("root command flag was not defaulted: %d", rootFlag)
 			}
 
 			if test.wantFirst && flagOne != true {
-				t.Errorf("first command flag was not parsed %t", flagOne)
+				t.Errorf("first command flag was not parsed: %t", flagOne)
 			}
 			if !test.wantFirst && flagOne != firstDefault {
-				t.Errorf("first command flag was not defaulted %t", flagOne)
+				t.Errorf("first command flag was not defaulted: %t", flagOne)
 			}
 
 			if test.wantSub && flagTwo != "learning" {
-				t.Errorf("subcommand flag was not parsed %s", flagTwo)
+				t.Errorf("subcommand flag was not parsed: %s", flagTwo)
 			}
 			if !test.wantSub && flagTwo != subDefault {
-				t.Errorf("subcommand flag was not defaulted %s", flagTwo)
+				t.Errorf("subcommand flag was not defaulted: %s", flagTwo)
 			}
 		})
 	}

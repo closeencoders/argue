@@ -8,7 +8,7 @@ import (
 
 type Command struct {
 	CommandIds []string
-	commands   []*Command
+	subCmds    []*Command
 
 	Run func(args []string) error
 
@@ -23,15 +23,21 @@ type argueFlag struct {
 
 var commandMap map[string]*Command
 
+func getCmd(name string) *Command {
+	return commandMap[name]
+}
+
 func (c *Command) AddCmd(commands ...*Command) {
+
 	if commandMap == nil {
 		commandMap = make(map[string]*Command)
 	}
+
 	for _, command := range commands {
 		if len(command.CommandIds) == 0 {
 			panic("command must have ids to be invoked")
 		}
-		c.commands = append(c.commands, command)
+		c.subCmds = append(c.subCmds, command)
 		for _, cid := range command.CommandIds {
 			commandMap[cid] = command
 		}
@@ -93,7 +99,7 @@ func (c *Command) Flags() *argueFlag {
 	return c.argueFlags
 }
 
-func (c *Command) ParseFlags(flags []string) error {
+func (c *Command) parseFlags(flags []string) error {
 	if !c.hasFlags() {
 		return fmt.Errorf("no flags defined for parsing")
 	}
