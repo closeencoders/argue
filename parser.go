@@ -78,9 +78,7 @@ func (p *parser) ParseProgram() program {
 			program = append(program, argument)
 		}
 	}
-	if err := p.curCmd.parseFlags(); err != nil {
-		p.errors.addErr(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "invalid flag"})
-	}
+	p.parseFlags()
 	return program
 }
 
@@ -90,9 +88,7 @@ func (p *parser) parseArgument() *argument {
 
 	switch p.curToken.Type {
 	case token.CMD:
-		if err := p.curCmd.parseFlags(); err != nil {
-			p.errors.addErr(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "invalid flag"})
-		}
+		p.parseFlags()
 		argu = p.parseCommand()
 	case token.FLAG:
 		p.parseFlag()
@@ -107,16 +103,22 @@ func (p *parser) parseArgument() *argument {
 	return argu
 }
 
+func (p *parser) parseFlags() {
+	if err := p.curCmd.parseFlags(); err != nil {
+		p.errors.addErr(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "invalid flag"})
+	}
+}
+
 func (p *parser) parseCommand() *argument {
 	cmd := getCmd(p.curToken.Literal)
 
 	if cmd == nil {
-		p.errors.addErr(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "unknown cmd"})
+		p.errors.addErr(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "unknown command"})
 		return &argument{Token: p.curToken}
 	}
 
 	if !slices.Contains(p.curCmd.command.subCmds, cmd) {
-		p.errors.addErr(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "invalid cmd"})
+		p.errors.addErr(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "invalid use of command"})
 	}
 
 	p.curCmd = &argument{Token: p.curToken, command: cmd}

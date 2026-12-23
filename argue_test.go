@@ -112,8 +112,6 @@ func TestSingleCommandExecution(t *testing.T) {
 	}
 }
 
-// TODO: Only testing positions is not enough.
-// TODO: Flags need error positions
 func TestCommandParsing(t *testing.T) {
 
 	tests := []struct {
