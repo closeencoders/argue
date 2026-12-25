@@ -240,19 +240,19 @@ func TestFlagParsing(t *testing.T) {
 
 			root := Command{}
 			var rootFlag int
-			root.Flags().IntVar(&rootFlag, "test", rootDefault, "t", "test flag for root command")
+			root.Flags().AddFlag(&rootFlag, "test", rootDefault, "t", "test flag for root command")
 
 			cmd1 := createTestCmd("one", "o")
 			var flagOne bool
 			// var unusedFlagOn string
 
-			cmd1.Flags().BoolVar(&flagOne, "test", firstDefault, "t", "test flag for first command")
+			cmd1.Flags().AddFlag(&flagOne, "test", firstDefault, "t", "test flag for first command")
 			// StringFlag(&unusedFlagOn, "unused", "unused", "u", "test flag for first command that should not be used")
 
 			// if the command name "t" looks identical to the flag "-t" the system will still detect the difference.
 			cmd2 := createTestCmd("two", "t")
 			var flagTwo string
-			cmd2.Flags().StringVar(&flagTwo, "test", subDefault, "t", "test flag for first subcommand")
+			cmd2.Flags().AddFlag(&flagTwo, "test", subDefault, "t", "test flag for first subcommand")
 
 			// Unused leaf command should not impact anything
 			cmd3 := createTestCmd("three", "t")

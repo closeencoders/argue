@@ -23,10 +23,13 @@ func (tz *tokenizer) nextToken() token.Token {
 
 	if strings.HasPrefix(tz.arg, "-") && len(tz.arg) > 1 {
 		tok = tz.flagToken()
+
 	} else if cmd := getCmd(tz.arg); cmd != nil {
 		tok = token.Token{Literal: tz.arg, Type: token.CMD}
+
 	} else if tz.arg == token.EOF {
 		tok = token.Token{Literal: "", Type: token.EOF}
+
 	} else {
 		tok = token.Token{Literal: tz.arg, Type: token.ILLEGAL}
 	}
@@ -42,9 +45,13 @@ func (tz *tokenizer) flagToken() token.Token {
 	if tz.peekArg() == "=" {
 		flag += tz.peekArg()
 		tz.readArg()
+
 		if getCmd(tz.peekArg()) == nil && tz.peekArg() != token.EOF {
 			flag += tz.peekArg()
 			tz.readArg()
+
+		} else {
+			return token.Token{Literal: flag, Type: token.ILLEGAL}
 		}
 	}
 	return token.Token{Literal: flag, Type: token.FLAG}
