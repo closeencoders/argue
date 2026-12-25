@@ -70,13 +70,13 @@ func (c *Command) parseFlags(flags []string) error {
 	return c.argueFlags.flags.Parse(flags)
 }
 
-func (a *argueFlag) AddFlagG[T any](long string, defValue T, short string, usage string) *T {
+func (a *argueFlag) AddFlag[T any](long string, defValue T, short string, usage string) *T {
 	var value T
-	a.AddFlag(&value, long, defValue, short, usage)
+	a.AddFlagVar(&value, long, defValue, short, usage)
 	return &value
 }
 
-func (a *argueFlag) AddFlag[T any](value *T, long string, defValue T, short string, usage string) *argueFlag {
+func (a *argueFlag) AddFlagVar[T any](value *T, long string, defValue T, short string, usage string) *argueFlag {
 	switch v := any(value).(type) {
 	case *string:
 		def := any(defValue).(string)
