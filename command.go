@@ -4,44 +4,80 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 )
 
 type Command struct {
-	CommandIds []string
-	subCmds    []*Command
-
-	Run func(args []string) error
-
-	argueFlags *argueFlag
-
+	Names   []string
+	Run     func(args []string) error
 	IsAsync bool
+
+	commands   map[string]*Command
+	argueFlags *argueFlag
 }
 
 type argueFlag struct {
 	flags *flag.FlagSet
 }
 
-var commandMap map[string]*Command
-
-func getCmd(name string) *Command {
-	return commandMap[name]
+func (af *argueFlag) Parse(args []string) error {
+	return af.flags.Parse(args)
 }
 
-func (c *Command) AddCmd(commands ...*Command) {
-
-	if commandMap == nil {
-		commandMap = make(map[string]*Command)
+func (ct *Command) Add(cmds ...*Command) {
+	if err := ct.registerCmds(cmds...); err != nil {
+		panic(err.Error())
 	}
+}
 
-	for _, command := range commands {
-		if len(command.CommandIds) == 0 {
-			panic("command must have ids to be invoked")
+func (ct *Command) registerCmds(cmds ...*Command) error {
+	if ct.commands == nil {
+		ct.commands = make(map[string]*Command)
+	}
+	errs := &argErrorHandler{}
+	for _, cmd := range cmds {
+		if len(cmd.Names) == 0 {
+			errs.add(fmt.Errorf("cannot register command without names to parent: %s without a name", ct.Names))
+			continue
 		}
-		c.subCmds = append(c.subCmds, command)
-		for _, cid := range command.CommandIds {
-			commandMap[cid] = command
+
+		if ct == cmd {
+			panic(fmt.Errorf("cannot register command to itself"))
+		}
+
+		for _, name := range cmd.Names {
+			if strings.TrimSpace(name) == "" {
+				errs.add(fmt.Errorf("cannot register command with an empty name: %s to parent: %s", cmd.Names, ct.Names))
+				continue
+			}
+
+			if ct.commands[name] != nil {
+				errs.add(fmt.Errorf("duplicate command name cannot be registered at the same level in command tree: %s, parent: %s", name, ct.Names))
+			} else {
+				ct.commands[name] = cmd
+			}
 		}
 	}
+	return errs.collapse()
+}
+
+func (c *Command) findSubCmd(name string) *Command {
+	if c.commands == nil {
+		return nil
+	}
+	return c.commands[name]
+}
+
+func (c *Command) findCmd(name string) *Command {
+	if cmd := c.commands[name]; cmd != nil {
+		return cmd
+	}
+	for _, child := range c.commands {
+		if found := child.findCmd(name); found != nil {
+			return found
+		}
+	}
+	return nil
 }
 
 func (c *Command) Flags() *argueFlag {
@@ -50,12 +86,10 @@ func (c *Command) Flags() *argueFlag {
 		return c.argueFlags
 	}
 
-	flagSetName := "root"
-	if len(c.CommandIds) > 0 {
-		flagSetName = c.CommandIds[0]
+	flagSetName := "unknown"
+	if len(c.Names) > 0 {
+		flagSetName = c.Names[0]
 	}
-
-	// TODO: how to expose these options and direct it into the same steam properly
 	fs := flag.NewFlagSet(flagSetName, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 
@@ -63,40 +97,37 @@ func (c *Command) Flags() *argueFlag {
 	return c.argueFlags
 }
 
-func (c *Command) parseFlags(flags []string) error {
-	if c.argueFlags == nil || c.argueFlags.flags == nil {
-		return fmt.Errorf("no flags defined for parsing")
-	}
-	return c.argueFlags.flags.Parse(flags)
+type flagType interface {
+	string | bool | int | int64
 }
 
-func (a *argueFlag) AddFlag[T any](long string, defValue T, short string, usage string) *T {
+func (a *argueFlag) AddFlag[T flagType](long string, defValue T, short string, usage string) *T {
 	var value T
 	a.AddFlagVar(&value, long, defValue, short, usage)
 	return &value
 }
 
-func (a *argueFlag) AddFlagVar[T any](value *T, long string, defValue T, short string, usage string) *argueFlag {
+func (a *argueFlag) AddFlagVar[T flagType](value *T, long string, def T, short string, use string) *argueFlag {
 	switch v := any(value).(type) {
 	case *string:
-		def := any(defValue).(string)
-		a.flags.StringVar(v, long, def, usage)
-		a.flags.StringVar(v, short, def, usage)
-
+		registerFlag(v, long, def, short, use, a.flags.StringVar)
 	case *bool:
-		def := any(defValue).(bool)
-		a.flags.BoolVar(v, long, def, usage)
-		a.flags.BoolVar(v, short, def, usage)
-
+		registerFlag(v, long, def, short, use, a.flags.BoolVar)
 	case *int:
-		def := any(defValue).(int)
-		a.flags.IntVar(v, long, def, usage)
-		a.flags.IntVar(v, short, def, usage)
-
+		registerFlag(v, long, def, short, use, a.flags.IntVar)
+	case *int64:
+		registerFlag(v, long, def, short, use, a.flags.Int64Var)
 	default:
-		// TODO:
 		panic("invalid flag")
 	}
-
 	return a
+}
+
+func registerFlag[T any](value *T, long string, def any, short string, use string, register func(*T, string, T, string)) {
+	d, ok := def.(T)
+	if !ok {
+		panic("default flag value type doesn't match")
+	}
+	register(value, long, d, use)
+	register(value, short, d, use)
 }

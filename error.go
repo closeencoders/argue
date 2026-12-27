@@ -12,6 +12,7 @@ var _ errorHandler = &argErrorHandler{}
 type errorHandler interface {
 	error
 	Unwrap() []error
+	add(err error) errorHandler
 }
 
 type argErrorHandler struct {
@@ -39,7 +40,14 @@ func (e *argErrorHandler) Unwrap() []error {
 	return e.allErrors
 }
 
-func (e *argErrorHandler) addErr(err error) *argErrorHandler {
+func (e *argErrorHandler) add(err error) errorHandler {
 	e.allErrors = append(e.allErrors, err)
+	return e
+}
+
+func (e *argErrorHandler) collapse() errorHandler {
+	if len(e.allErrors) == 0 {
+		return nil
+	}
 	return e
 }

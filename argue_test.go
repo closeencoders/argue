@@ -9,6 +9,8 @@ import (
 
 func TestSingleCommandExecution(t *testing.T) {
 
+	argue := Argue{}
+
 	tests := []struct {
 		name string
 
@@ -82,10 +84,9 @@ func TestSingleCommandExecution(t *testing.T) {
 				testRootIsRun = true
 				return nil
 			}
-			test.rootCmd.AddCmd(&test.testCmd)
+			test.rootCmd.Add(&test.testCmd)
 
-			a := Argue{}
-			err := a.RunWithArgs(&test.rootCmd, test.args)
+			err := argue.RunWithArgs(&test.rootCmd, test.args)
 
 			if test.wantRun {
 				if err != nil {
@@ -115,45 +116,38 @@ func TestSingleCommandExecution(t *testing.T) {
 func TestCommandParsing(t *testing.T) {
 
 	tests := []struct {
-		name    string
-		args    []string
-		errPos  []int
-		wantErr bool
+		name   string
+		args   []string
+		errPos []int
 	}{
 		{
-			name:    "all valid commands",
-			args:    []string{"one", "two", "three"},
-			wantErr: false,
+			name: "all valid commands",
+			args: []string{"one", "two", "three"},
 		},
 		{
-			name:    "all invalid commands",
-			args:    []string{"three", "two", "one"},
-			errPos:  []int{0, 1, 2},
-			wantErr: true,
+			name:   "all invalid commands",
+			args:   []string{"three", "two", "one"},
+			errPos: []int{0, 1},
 		},
 		{
-			name:    "invalid second command",
-			args:    []string{"one", "zee"},
-			errPos:  []int{1},
-			wantErr: true,
+			name:   "invalid second command",
+			args:   []string{"one", "zee"},
+			errPos: []int{1},
 		},
 		{
-			name:    "duplicate second command",
-			args:    []string{"one", "one"},
-			errPos:  []int{1},
-			wantErr: true,
+			name:   "duplicate second command",
+			args:   []string{"one", "one"},
+			errPos: []int{1},
 		},
 		{
-			name:    "invalid third command",
-			args:    []string{"one", "two", "one"},
-			errPos:  []int{2},
-			wantErr: true,
+			name:   "invalid third command",
+			args:   []string{"one", "two", "one"},
+			errPos: []int{2},
 		},
 		{
-			name:    "duplicate third command",
-			args:    []string{"one", "two", "two"},
-			errPos:  []int{2},
-			wantErr: true,
+			name:   "duplicate third command",
+			args:   []string{"one", "two", "two"},
+			errPos: []int{2},
 		},
 	}
 
@@ -166,46 +160,45 @@ func TestCommandParsing(t *testing.T) {
 			// Unused leaf commands should not impact anything
 			cmd3 := createTestCmd("three", "th")
 
-			root.AddCmd(&cmd1)
-			cmd1.AddCmd(&cmd2, &cmd3)
-			cmd2.AddCmd(&cmd3)
+			root.Add(&cmd1)
+			cmd1.Add(&cmd2, &cmd3)
+			cmd2.Add(&cmd3)
 
-			a := Argue{}
+			parser := newParser(&root, newTokenizer(&root, test.args))
 
-			err := a.RunWithArgs(&root, test.args)
+			parser.ParseProgram()
+			parseErrors := parser.errs.Unwrap()
 
-			if test.wantErr {
-
-				if err == nil {
-					t.Fatalf("expected error for flag test args: %s", test.args)
+			if len(test.errPos) > 0 {
+				if len(parseErrors) != len(test.errPos) {
+					t.Errorf("invalid number of expected errors wnt: %d, got: %d\nerror(s):\n%v", len(test.errPos), len(parseErrors), parser.errs)
+					return
 				}
 
-				parseErrors := err.Unwrap()
-				if len(err.Unwrap()) != len(test.errPos) {
-					t.Errorf("invalid number of expected errors wnt: %d got: %d, err: %v",
-						len(test.errPos), len(err.Unwrap()), err)
-				} else {
-					for i, pos := range test.errPos {
-						argError := parseErrors[i]
-						if pErr, ok := errors.AsType[*parseError](argError); ok {
-							if pErr.pos != pos {
-								fmt.Printf("error did not contain correct position %v\n", argError)
-							}
-						}
+				for i, pos := range test.errPos {
+					argError := parseErrors[i]
+					parseErr, ok := errors.AsType[*parseError](argError)
+					if !ok {
+						t.Errorf("error did not contain expected diagnostic data: %v", argError)
+						return
+					}
+					if parseErr.pos != pos {
+						t.Errorf("error did not contain correct position wnt: %d, got: %d, err: %v\n", pos, parseErr.pos, argError)
+						return
 					}
 				}
-
-				return
 			}
 
-			if !test.wantErr && err != nil {
-				t.Fatalf("unexpected error(s) for command parse test: %s err: %v", test.args, err)
+			if len(test.errPos) == 0 && len(parseErrors) > 0 {
+				t.Fatalf("unexpected error(s) for command parse test: %s err: %v", test.args, parseErrors)
 			}
 		})
 	}
 }
 
 func TestFlagParsing(t *testing.T) {
+
+	argue := Argue{}
 
 	tests := []struct {
 		name      string
@@ -216,7 +209,7 @@ func TestFlagParsing(t *testing.T) {
 	}{
 		{
 			name:     "all commands flags",
-			args:     []string{"-t=5000", "one", "-t=true", "two", "-t=learning"},
+			args:     []string{"-t=5000", "one", "-t=true", "two", "-t2=learning"},
 			wantRoot: true, wantFirst: true, wantSub: true,
 		},
 		{
@@ -226,7 +219,7 @@ func TestFlagParsing(t *testing.T) {
 		},
 		{
 			name:     "sub command flag only",
-			args:     []string{"one", "two", "-t=learning"},
+			args:     []string{"one", "two", "-t2=learning"},
 			wantRoot: false, wantFirst: false, wantSub: true,
 		},
 	}
@@ -237,34 +230,38 @@ func TestFlagParsing(t *testing.T) {
 			rootDefault := 1
 			firstDefault := false
 			subDefault := "default value"
+			// unused flag with same value on diff commands should still work
+			var unusedFlagOn string
 
 			root := Command{}
 			var rootFlag int
-			root.Flags().AddFlagVar(&rootFlag, "test", rootDefault, "t", "test flag for root command")
+			root.Flags().
+				AddFlagVar(&rootFlag, "test", rootDefault, "t", "test flag for root command").
+				AddFlagVar(&unusedFlagOn, "unused", "unused default", "u", "unused")
 
 			cmd1 := createTestCmd("one", "o")
 			var flagOne bool
-			// var unusedFlagOn string
+			cmd1.Flags().
+				AddFlagVar(&flagOne, "test", firstDefault, "t", "test flag for first command").
+				AddFlagVar(&unusedFlagOn, "unused", "unused default", "u", "unused")
 
-			cmd1.Flags().AddFlagVar(&flagOne, "test", firstDefault, "t", "test flag for first command")
-			// StringFlag(&unusedFlagOn, "unused", "unused", "u", "test flag for first command that should not be used")
-
-			// if the command name "t" looks identical to the flag "-t" the system will still detect the difference.
-			cmd2 := createTestCmd("two", "t")
+			// should still if the command name "t2" looks identical to the flag "-t2"
+			cmd2 := createTestCmd("two", "t2")
 			var flagTwo string
-			cmd2.Flags().AddFlagVar(&flagTwo, "test", subDefault, "t", "test flag for first subcommand")
+			cmd2.Flags().
+				AddFlagVar(&flagTwo, "test", subDefault, "t2", "test flag for first subcommand").
+				AddFlagVar(&unusedFlagOn, "unused", "unused default", "u", "unused")
 
 			// Unused leaf command should not impact anything
-			cmd3 := createTestCmd("three", "t")
+			cmd3 := createTestCmd("three", "t3")
 
-			root.AddCmd(&cmd1, &cmd3)
-			cmd1.AddCmd(&cmd2, &cmd3)
-			cmd2.AddCmd(&cmd3)
+			root.Add(&cmd1, &cmd3)
+			cmd1.Add(&cmd2, &cmd3)
+			cmd2.Add(&cmd3)
 
-			a := Argue{}
-
-			if err := a.RunWithArgs(&root, test.args); err != nil {
-				t.Fatalf("unexpected error for flag test args: %s err: %v", test.args, err)
+			if err := argue.RunWithArgs(&root, test.args); err != nil {
+				t.Errorf("unexpected error for flag test args: %s err: %v", test.args, err)
+				return
 			}
 
 			if test.wantRoot && rootFlag != 5000 {
@@ -311,15 +308,15 @@ func TestOptionalAsyncSuccess(t *testing.T) {
 	}
 	cmd2.IsAsync = true
 
-	root.AddCmd(&cmd1)
-	cmd1.AddCmd(&cmd2)
+	root.Add(&cmd1)
+	cmd1.Add(&cmd2)
 
 	dt := time.Now()
 
 	t.Run("optional async prototype test", func(t *testing.T) {
 
-		a := Argue{}
-		err := a.RunWithArgs(&root, []string{"test1", "test2"})
+		argue := Argue{}
+		err := argue.RunWithArgs(&root, []string{"test1", "test2"})
 
 		if err != nil {
 			t.Errorf("unexpected error while testing optional async %v", err)
@@ -351,14 +348,14 @@ func TestOptionalAsyncFailure(t *testing.T) {
 	}
 	cmd2.IsAsync = true
 
-	root.AddCmd(&cmd1)
-	cmd1.AddCmd(&cmd2)
+	root.Add(&cmd1)
+	cmd1.Add(&cmd2)
 
 	t.Run("optional async prototype test", func(t *testing.T) {
 
-		a := Argue{}
+		argue := Argue{}
 
-		err := a.RunWithArgs(&root, []string{"test1", "test2"})
+		err := argue.RunWithArgs(&root, []string{"test1", "test2"})
 
 		if err == nil {
 			t.Errorf("expected error while testing optional async")
@@ -367,9 +364,9 @@ func TestOptionalAsyncFailure(t *testing.T) {
 
 }
 
-func createTestCmd(name string, short string) Command {
+func createTestCmd(names ...string) Command {
 	return Command{
-		CommandIds: []string{name, short},
-		Run:        func(args []string) error { return nil },
+		Names: names,
+		Run:   func(args []string) error { return nil },
 	}
 }

@@ -7,13 +7,14 @@ import (
 )
 
 type tokenizer struct {
-	args []string
-	arg  string
-	pos  int
+	rootCmd *Command
+	args    []string
+	arg     string
+	pos     int
 }
 
-func newTokenizer(args []string) *tokenizer {
-	return &tokenizer{args: args}
+func newTokenizer(rootCmd *Command, args []string) *tokenizer {
+	return &tokenizer{rootCmd: rootCmd, args: args}
 }
 
 func (tz *tokenizer) nextToken() token.Token {
@@ -24,7 +25,7 @@ func (tz *tokenizer) nextToken() token.Token {
 	if strings.HasPrefix(tz.arg, "-") && len(tz.arg) > 1 {
 		tok = tz.flagToken()
 
-	} else if cmd := getCmd(tz.arg); cmd != nil {
+	} else if cmd := tz.rootCmd.findCmd(tz.arg); cmd != nil {
 		tok = token.Token{Literal: tz.arg, Type: token.CMD}
 
 	} else if tz.arg == token.EOF {
@@ -46,7 +47,7 @@ func (tz *tokenizer) flagToken() token.Token {
 		flag += tz.peekArg()
 		tz.readArg()
 
-		if getCmd(tz.peekArg()) == nil && tz.peekArg() != token.EOF {
+		if tz.rootCmd.findCmd(tz.peekArg()) == nil && tz.peekArg() != token.EOF {
 			flag += tz.peekArg()
 			tz.readArg()
 

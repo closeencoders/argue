@@ -1,34 +1,28 @@
 package argue
 
 import (
-	"slices"
-
 	"github.com/closeencoders/argue/token"
 )
 
 type parser struct {
-	rootCmd   *Command
 	tokenizer *tokenizer
 
-	curCmd *argument
-
+	curCmd    *argument
 	curToken  token.Token
 	peekToken token.Token
 
-	errors argErrorHandler
+	errs errorHandler
 
 	pos int
 }
 
 func newParser(rootCmd *Command, tz *tokenizer) *parser {
-	p := &parser{
-		rootCmd:   rootCmd,
-		tokenizer: tz,
-	}
 
-	// TODO: Move
-	p.curCmd = &argument{Token: token.Token{Literal: "root", Type: token.CMD}}
-	p.curCmd.command = rootCmd
+	p := &parser{tokenizer: tz, errs: &argErrorHandler{}}
+	p.curCmd = &argument{
+		Token:   token.Token{Literal: "root", Type: token.CMD},
+		command: rootCmd,
+	}
 
 	p.nextToken()
 	p.nextToken()
@@ -59,7 +53,7 @@ func (a *argument) parseFlags() error {
 	for _, f := range a.Flags {
 		flags = append(flags, f.Token.Literal)
 	}
-	return a.command.parseFlags(flags)
+	return a.command.Flags().Parse(flags)
 }
 
 func (p *parser) nextToken() {
@@ -84,41 +78,41 @@ func (p *parser) ParseProgram() program {
 
 func (p *parser) parseArgument() *argument {
 
-	var argu *argument
+	var argument *argument
 
 	switch p.curToken.Type {
 	case token.CMD:
 		p.parseFlags()
-		argu = p.parseCommand()
+		argument = p.parseCommand()
+
 	case token.FLAG:
 		p.parseFlag()
+
 	case token.ILLEGAL:
-		// TODO:
-		p.errors.addErr(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "illegal argument"})
+		p.errs.add(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "illegal argument"})
+
 	default:
+		p.errs.add(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "illegal argument"})
 	}
 
 	p.nextToken()
+	p.pos += 1
 
-	return argu
+	return argument
 }
 
 func (p *parser) parseFlags() {
 	if err := p.curCmd.parseFlags(); err != nil {
-		p.errors.addErr(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "invalid flag"})
+		p.errs.add(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "invalid flag"})
 	}
 }
 
 func (p *parser) parseCommand() *argument {
-	cmd := getCmd(p.curToken.Literal)
 
+	cmd := p.curCmd.command.findSubCmd(p.curToken.Literal)
 	if cmd == nil {
-		p.errors.addErr(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "unknown command"})
-		return &argument{Token: p.curToken}
-	}
-
-	if !slices.Contains(p.curCmd.command.subCmds, cmd) {
-		p.errors.addErr(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "invalid use of command"})
+		p.errs.add(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "invalid use of command"})
+		return &argument{Token: p.curToken, command: cmd}
 	}
 
 	p.curCmd = &argument{Token: p.curToken, command: cmd}
