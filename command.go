@@ -24,41 +24,42 @@ func (af *argueFlag) Parse(args []string) error {
 	return af.flags.Parse(args)
 }
 
-func (ct *Command) Add(cmds ...*Command) {
-	if err := ct.registerCmds(cmds...); err != nil {
+func (c *Command) Add(cmds ...*Command) {
+	if err := c.registerCmds(cmds...); err != nil {
 		panic(err.Error())
 	}
 }
 
-func (ct *Command) registerCmds(cmds ...*Command) error {
-	if ct.commands == nil {
-		ct.commands = make(map[string]*Command)
-	}
+func (c *Command) registerCmds(cmds ...*Command) error {
 	errs := &argErrorHandler{}
+	if c.commands == nil {
+		c.commands = make(map[string]*Command)
+	}
 	for _, cmd := range cmds {
-		if len(cmd.Names) == 0 {
-			errs.add(fmt.Errorf("cannot register command without names to parent: %s without a name", ct.Names))
-			continue
-		}
-
-		if ct == cmd {
-			panic(fmt.Errorf("cannot register command to itself"))
-		}
-
-		for _, name := range cmd.Names {
-			if strings.TrimSpace(name) == "" {
-				errs.add(fmt.Errorf("cannot register command with an empty name: %s to parent: %s", cmd.Names, ct.Names))
-				continue
-			}
-
-			if ct.commands[name] != nil {
-				errs.add(fmt.Errorf("duplicate command name cannot be registered at the same level in command tree: %s, parent: %s", name, ct.Names))
-			} else {
-				ct.commands[name] = cmd
-			}
+		if err := c.registerCmd(cmd); err != nil {
+			errs.add(err)
 		}
 	}
 	return errs.collapse()
+}
+
+func (c *Command) registerCmd(cmd *Command) error {
+	if cmd == nil {
+		return fmt.Errorf("cannot register nil command to parent: %s", c.Names)
+	}
+	if c == cmd {
+		return fmt.Errorf("cannot register command to itself: %s", c.Names)
+	}
+	for _, name := range cmd.Names {
+		if strings.TrimSpace(name) == "" {
+			return fmt.Errorf("cannot register command with an empty name: %s to parent: %s", cmd.Names, c.Names)
+		}
+		if c.commands[name] != nil {
+			return fmt.Errorf("duplicate command name cannot be registered at the same level in command tree: %s, parent: %s", name, c.Names)
+		}
+		c.commands[name] = cmd
+	}
+	return nil
 }
 
 func (c *Command) findSubCmd(name string) *Command {
