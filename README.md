@@ -43,7 +43,7 @@ myapp -flag -flag command -flag -flag subcommand -flag -flag
 This example creates this command tree:
 
 ```text
-root
+root [-rf, -rootflag]
 └── cmd1 [-t, -test]
     └── cmd2
 ```
