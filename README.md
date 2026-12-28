@@ -43,7 +43,7 @@ myapp -flag -flag command -flag -flag subcommand -flag -flag
 This example creates this command tree:
 
 ```text
-root
+root [-rf, -rootflag]
 └── cmd1 [-t, -test]
     └── cmd2
 ```
@@ -62,6 +62,8 @@ func main() {
 	root := argue.Command{}
 
 	test := true
+
+	epicRootFlag := root.Flags().AddFlag("rootflag", 300, "rf", "test root flag")
 
 	cmd1 := argue.Command{
 		Names: []string{"cmd1"},
@@ -83,20 +85,44 @@ func main() {
 	cmd1.Add(&cmd2)
 	root.Add(&cmd1)
 
-	fmt.Println(test)
+	fmt.Println("Before: ")
+	fmt.Println("> cmd flag: ", test)
+	fmt.Println("> root flag: ", *epicRootFlag)
 
 	ar := argue.Argue{}
 	if err := ar.Run(&root); err != nil {
 		fmt.Println(err)
 	}
 
-	fmt.Println(test)
+	fmt.Println("After: ")
+	fmt.Println("> cmd flag: ", test)
+	fmt.Println("> root flag: ", *epicRootFlag)
 }
 ```
 
-Then and example run from a terminal may look like:
+Then an example run from a terminal may look like:
 
 ```shell
 yourapp cmd1 -t cmd2
 
 ```
+
+```shell
+yourapp -rf 400 cmd1 -t true cmd2
+yourapp -rf=400 cmd1 -t=true cmd2
+yourapp -rf = 400 cmd1 -t = true cmd2
+```
+
+If not compiled, use standard `go run <loc>`:
+
+```shell
+go run . -rf 400 cmd1 -t true cmd2
+```
+
+Not yet supported:
+
+```shell
+-flag= xxx or -flag =xxx
+```
+
+Note: be aware, for boolean flags, if your shell places special value on (true/false) then use -flag=true/false instead of extra space(s)
