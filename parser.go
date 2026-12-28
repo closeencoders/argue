@@ -9,9 +9,9 @@ import (
 type parser struct {
 	tokenizer *tokenizer
 
-	curCmd  *argument
-	curTok  token.Token
-	peekTok token.Token
+	curCmdArg *argument
+	curTok    token.Token
+	peekTok   token.Token
 
 	isRunning bool
 
@@ -34,7 +34,7 @@ type argument struct {
 func newParser(rootCmd *Command, tz *tokenizer) *parser {
 
 	p := &parser{tokenizer: tz, errs: &argErrorHandler{}}
-	p.curCmd = &argument{
+	p.curCmdArg = &argument{
 		Tok:     token.Token{Literal: "root", Type: token.CMD},
 		command: rootCmd,
 	}
@@ -52,10 +52,14 @@ func (a *argument) execute(args []string) error {
 	return nil
 }
 
-func (a *argument) parseFlags() error {
+// TODO: where the flags are funneled to GO's std lib
+func (p *parser) parseFlags() {
+
+	a := p.curCmdArg
 	if len(a.Flags) == 0 {
-		return nil
+		return
 	}
+
 	flags := []string{}
 	for _, flag := range a.Flags {
 		flags = append(flags, flag.FlagTok.Literal)
@@ -63,7 +67,9 @@ func (a *argument) parseFlags() error {
 			flags = append(flags, flag.ValueTok.Literal)
 		}
 	}
-	return a.command.Flags().Parse(flags)
+	if err := a.command.Flags().Parse(flags); err != nil {
+		p.errs.add(err)
+	}
 }
 
 func (p *parser) nextToken() {
@@ -75,7 +81,7 @@ func (p *parser) parseArguments() arguments {
 
 	p.isRunning = true
 	program := arguments{}
-	program = append(program, p.curCmd)
+	program = append(program, p.curCmdArg)
 
 	for p.curTok.Type != token.EOF {
 
@@ -90,7 +96,7 @@ func (p *parser) parseArguments() arguments {
 	}
 
 	if p.isRunning {
-		p.curCmd.parseFlags()
+		p.parseFlags()
 	}
 
 	return program
@@ -102,7 +108,7 @@ func (p *parser) parseArgument() *argument {
 
 	switch p.curTok.Type {
 	case token.CMD:
-		p.curCmd.parseFlags()
+		p.parseFlags()
 		argument = p.parseCommand()
 
 	case token.FLAG:
@@ -125,14 +131,14 @@ func (p *parser) parseArgument() *argument {
 // [command --flag value] vs [command --flag subcommand --flag]
 func (p *parser) parseCommand() *argument {
 
-	cmd := p.curCmd.command.findSubCmd(p.curTok.Literal)
+	cmd := p.curCmdArg.command.findSubCmd(p.curTok.Literal)
 	if cmd == nil {
 		p.errs.add(&parseError{arg: p.curTok.Literal, pos: p.curTok.Pos - 1, msg: "invalid use of command"})
 		p.isRunning = false
 		return &argument{Tok: p.curTok, command: cmd}
 	}
-	p.curCmd = &argument{Tok: p.curTok, command: cmd}
-	return p.curCmd
+	p.curCmdArg = &argument{Tok: p.curTok, command: cmd}
+	return p.curCmdArg
 }
 
 // Invalid flags will not halt parsing unless a panic do to sever failure like an invalid pointer.
@@ -142,7 +148,7 @@ func (p *parser) parseCommand() *argument {
 func (p *parser) parseFlag() {
 
 	flagArg := &flagArgument{FlagTok: p.curTok}
-	p.curCmd.Flags = append(p.curCmd.Flags, flagArg)
+	p.curCmdArg.Flags = append(p.curCmdArg.Flags, flagArg)
 
 	if p.peekTok.Type == token.ASSIGN {
 		p.nextToken()

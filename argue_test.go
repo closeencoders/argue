@@ -219,7 +219,7 @@ func TestFlagParsing(t *testing.T) {
 		},
 		{
 			name:     "all valid commands flags with escape characters consumed",
-			args:     []string{"-t=5000", "\r", "\t", "one", "-t=true", "\n\n", "two", "     \n\n      \r       ", "-t2=learning"},
+			args:     []string{"-t=5000", "\r", "\t\r", "\r\t", "\t", "one", "-t=true", "\n\n", "two", "     \n\n      \r       ", "-t2=learning"},
 			wantRoot: true, wantFirst: true, wantSub: true,
 		},
 		{
