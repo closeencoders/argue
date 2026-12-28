@@ -64,30 +64,33 @@ func main() {
 	test := true
 
 	cmd1 := argue.Command{
-		CommandIds: []string{"cmd1"},
+		Names: []string{"cmd1"},
 		Run: func(args []string) error {
 			fmt.Println("Running CMD1")
 			return nil
 		},
 	}
-	cmd1.AddFlag(&test, "test", false, "t", "testing")
+	cmd1.Flags().AddFlagVar(&test, "test", false, "t", "testing")
 
 	cmd2 := argue.Command{
-		CommandIds: []string{"cmd2"},
+		Names: []string{"cmd2"},
 		Run: func(args []string) error {
 			fmt.Println("Running CMD2")
 			return nil
 		},
 	}
 
-	cmd1.AddCmd(&cmd2)
-	root.AddCmd(&cmd1)
-    fmt.Println(test)
+	cmd1.Add(&cmd2)
+	root.Add(&cmd1)
+
+	fmt.Println(test)
 
 	ar := argue.Argue{}
 	if err := ar.Run(&root); err != nil {
 		fmt.Println(err)
 	}
+
+	fmt.Println(test)
 }
 ```
 
