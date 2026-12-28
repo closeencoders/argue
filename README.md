@@ -63,6 +63,8 @@ func main() {
 
 	test := true
 
+	epicRootFlag := root.Flags().AddFlag("rootflag", 300, "rf", "test root flag")
+
 	cmd1 := argue.Command{
 		Names: []string{"cmd1"},
 		Run: func(args []string) error {
@@ -83,20 +85,36 @@ func main() {
 	cmd1.Add(&cmd2)
 	root.Add(&cmd1)
 
-	fmt.Println(test)
+	fmt.Println("Before: ")
+	fmt.Println("> cmd flag: ", test)
+	fmt.Println("> root flag: ", *epicRootFlag)
 
 	ar := argue.Argue{}
 	if err := ar.Run(&root); err != nil {
 		fmt.Println(err)
 	}
 
-	fmt.Println(test)
+	fmt.Println("After: ")
+	fmt.Println("> cmd flag: ", test)
+	fmt.Println("> root flag: ", *epicRootFlag)
 }
 ```
 
-Then and example run from a terminal may look like:
+Then an example run from a terminal may look like:
 
 ```shell
 yourapp cmd1 -t cmd2
 
+```
+
+```shell
+yourapp -rf 400 cmd1 -t true cmd2
+yourapp -rf=400 cmd1 -t=true cmd2
+yourapp -rf = 400 cmd1 -t = true cmd2
+```
+
+If not compiled:
+
+```shell
+go run . -rf 400 cmd1 -t true cmd2
 ```

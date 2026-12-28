@@ -1,6 +1,7 @@
 package argue
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/closeencoders/argue/token"
@@ -52,7 +53,7 @@ func (a *argument) execute(args []string) error {
 	return nil
 }
 
-// TODO: where the flags are funneled to GO's std lib
+// TODO: where the flags are funneled to GO's std lib. Will move to my own flag parser at some point.
 func (p *parser) parseFlags() {
 
 	a := p.curCmdArg
@@ -62,11 +63,15 @@ func (p *parser) parseFlags() {
 
 	flags := []string{}
 	for _, flag := range a.Flags {
-		flags = append(flags, flag.FlagTok.Literal)
+		var payload string
 		if flag.ValueTok.Literal != "" {
-			flags = append(flags, flag.ValueTok.Literal)
+			payload = fmt.Sprintf("%s=%s", flag.FlagTok.Literal, flag.ValueTok.Literal)
+		} else {
+			payload = flag.FlagTok.Literal
 		}
+		flags = append(flags, payload)
 	}
+
 	if err := a.command.Flags().Parse(flags); err != nil {
 		p.errs.add(err)
 	}
@@ -80,8 +85,8 @@ func (p *parser) nextToken() {
 func (p *parser) parseArguments() arguments {
 
 	p.isRunning = true
-	program := arguments{}
-	program = append(program, p.curCmdArg)
+	arguments := arguments{}
+	arguments = append(arguments, p.curCmdArg)
 
 	for p.curTok.Type != token.EOF {
 
@@ -91,7 +96,7 @@ func (p *parser) parseArguments() arguments {
 
 		argument := p.parseArgument()
 		if argument != nil {
-			program = append(program, argument)
+			arguments = append(arguments, argument)
 		}
 	}
 
@@ -99,7 +104,7 @@ func (p *parser) parseArguments() arguments {
 		p.parseFlags()
 	}
 
-	return program
+	return arguments
 }
 
 func (p *parser) parseArgument() *argument {
@@ -117,6 +122,9 @@ func (p *parser) parseArgument() *argument {
 	case token.ILLEGAL:
 		p.errs.add(&parseError{arg: p.curTok.Literal, pos: p.curTok.Pos - 1, msg: "illegal argument"})
 
+	case token.EOF:
+		break
+
 	default:
 		p.errs.add(&parseError{arg: p.curTok.Literal, pos: p.curTok.Pos - 1, msg: "unknown argument"})
 	}
@@ -126,7 +134,7 @@ func (p *parser) parseArgument() *argument {
 }
 
 // An invalid command will halt parsing as it becomes difficult to know if anything following it is valid.
-// At some point I will add anticipation and recovery functionality for better diagnostics.
+// TODO: At some point I will add anticipation and recovery functionality for better diagnostics.
 //
 // [command --flag value] vs [command --flag subcommand --flag]
 func (p *parser) parseCommand() *argument {
@@ -142,7 +150,7 @@ func (p *parser) parseCommand() *argument {
 }
 
 // Invalid flags will not halt parsing unless a panic do to sever failure like an invalid pointer.
-// TODO: Because flags are being funneled into the Go std lib for final value the parsing, the diagnostic data is not as reliable yet.
+// TODO: Because flags are being funneled into the Go std lib for final value the parsing,the diagnostic data is not as reliable yet.
 //
 // [--flag value] vs [--flag = value] vs [--flag=value]
 func (p *parser) parseFlag() {

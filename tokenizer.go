@@ -22,6 +22,7 @@ func (tz *tokenizer) nextToken() token.Token {
 
 	var tok token.Token
 	tz.consumeEmptyArgs()
+	tz.arg = strings.TrimSpace(tz.arg)
 
 	switch {
 	case strings.HasPrefix(tz.arg, "-") && len(tz.arg) > 1:
@@ -33,12 +34,12 @@ func (tz *tokenizer) nextToken() token.Token {
 	case tz.arg == token.ASSIGN:
 		tok = token.Token{Literal: tz.arg, Type: token.ASSIGN, Pos: tz.pos}
 
+	case tz.arg == token.EOF:
+		tok = token.Token{Literal: tz.arg, Type: token.EOF, Pos: tz.pos}
+
 	case tz.prevArgAllowsAssignment():
 		// TODO: Type assertion instead of value
 		tok = token.Token{Literal: tz.arg, Type: token.VALUE, Pos: tz.pos}
-
-	case tz.arg == token.EOF:
-		tok = token.Token{Literal: tz.arg, Type: token.EOF, Pos: tz.pos}
 
 	default:
 		tok = token.Token{Literal: tz.arg, Type: token.ILLEGAL, Pos: tz.pos}

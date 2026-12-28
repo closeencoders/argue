@@ -3,6 +3,7 @@ package argue
 import (
 	"flag"
 	"fmt"
+	"go/token"
 	"io"
 	"strings"
 )
@@ -51,13 +52,27 @@ func (c *Command) registerCmd(cmd *Command) error {
 		return fmt.Errorf("cannot register command to itself: %s", c.Names)
 	}
 	for _, name := range cmd.Names {
-		if strings.TrimSpace(name) == "" {
-			return fmt.Errorf("cannot register command with an empty name: %s to parent: %s", cmd.Names, c.Names)
+		name = strings.TrimSpace(name)
+		if err := validateArgName(name); err != nil {
+			return err
 		}
 		if c.commands[name] != nil {
 			return fmt.Errorf("duplicate command name cannot be registered at the same level in command tree: %s, parent: %s", name, c.Names)
 		}
 		c.commands[name] = cmd
+	}
+	return nil
+}
+
+// TODO: I am allowing the usage of misc character for now. Not sure what restrictions make sense yet.
+func validateArgName(name ...string) error {
+	for _, n := range name {
+		if strings.TrimSpace(n) == "" {
+			return fmt.Errorf("empty name: %s", n)
+		}
+		if token.IsKeyword(n) || n == "true" || n == "false" || n == "nil" {
+			return fmt.Errorf("cannot use keyword or reserved name as an id: %s", name)
+		}
 	}
 	return nil
 }
@@ -119,12 +134,21 @@ func (a *argueFlag) AddFlagVar[T flagType](value *T, long string, def T, short s
 	case *int64:
 		registerFlag(v, long, def, short, use, a.flags.Int64Var)
 	default:
-		panic("invalid flag")
+		panic("invalid flag type")
 	}
 	return a
 }
 
 func registerFlag[T any](value *T, long string, def any, short string, use string, register func(*T, string, T, string)) {
+
+	long = strings.TrimSpace(long)
+	short = strings.TrimSpace(short)
+	use = strings.TrimSpace(use)
+
+	if err := validateArgName(long, short); err != nil {
+		panic("cannot register flag: " + err.Error())
+	}
+
 	d, ok := def.(T)
 	if !ok {
 		panic("default flag value type doesn't match")
