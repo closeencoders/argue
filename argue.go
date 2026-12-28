@@ -33,7 +33,6 @@ func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
 func (a *Argue) execute(fCmds arguments, args []string) errorHandler {
 
 	errs := &argErrorHandler{}
-
 	var wg sync.WaitGroup
 	ch := make(chan error)
 
@@ -52,7 +51,6 @@ func (a *Argue) execute(fCmds arguments, args []string) errorHandler {
 			}
 		}
 	}
-
 	go func() {
 		wg.Wait()
 		close(ch)

@@ -39,7 +39,6 @@ func newParser(rootCmd *Command, tz *tokenizer) *parser {
 		Tok:     token.Token{Literal: "root", Type: token.CMD},
 		command: rootCmd,
 	}
-
 	p.nextToken()
 	p.nextToken()
 
@@ -89,17 +88,14 @@ func (p *parser) parseArguments() arguments {
 	arguments = append(arguments, p.curCmdArg)
 
 	for p.curTok.Type != token.EOF {
-
 		if !p.isRunning {
 			break
 		}
-
 		argument := p.parseArgument()
 		if argument != nil {
 			arguments = append(arguments, argument)
 		}
 	}
-
 	if p.isRunning {
 		p.parseFlags()
 	}
@@ -115,16 +111,12 @@ func (p *parser) parseArgument() *argument {
 	case token.CMD:
 		p.parseFlags()
 		argument = p.parseCommand()
-
 	case token.FLAG:
 		p.parseFlag()
-
 	case token.ILLEGAL:
 		p.errs.add(&parseError{arg: p.curTok.Literal, pos: p.curTok.Pos - 1, msg: "illegal argument"})
-
 	case token.EOF:
 		break
-
 	default:
 		p.errs.add(&parseError{arg: p.curTok.Literal, pos: p.curTok.Pos - 1, msg: "unknown argument"})
 	}
@@ -135,7 +127,6 @@ func (p *parser) parseArgument() *argument {
 
 // An invalid command will halt parsing as it becomes difficult to know if anything following it is valid.
 // TODO: At some point I will add anticipation and recovery functionality for better diagnostics.
-//
 // [command --flag value] vs [command --flag subcommand --flag]
 func (p *parser) parseCommand() *argument {
 
@@ -145,13 +136,13 @@ func (p *parser) parseCommand() *argument {
 		p.isRunning = false
 		return &argument{Tok: p.curTok, command: cmd}
 	}
+
 	p.curCmdArg = &argument{Tok: p.curTok, command: cmd}
 	return p.curCmdArg
 }
 
 // Invalid flags will not halt parsing unless a panic do to sever failure like an invalid pointer.
 // TODO: Because flags are being funneled into the Go std lib for final value the parsing,the diagnostic data is not as reliable yet.
-//
 // [--flag value] vs [--flag = value] vs [--flag=value]
 func (p *parser) parseFlag() {
 

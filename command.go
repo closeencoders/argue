@@ -117,12 +117,14 @@ type flagType interface {
 	string | bool | int | int64
 }
 
+// Add a basic flag and return a pointer to its value. The default value's type determines the flag's type.
 func (a *argueFlag) AddFlag[T flagType](long string, defValue T, short string, usage string) *T {
 	var value T
 	a.AddFlagVar(&value, long, defValue, short, usage)
 	return &value
 }
 
+// Add a basic flag by assigning a pointer to the generated flag value. The provided type determines the flag’s type.
 func (a *argueFlag) AddFlagVar[T flagType](value *T, long string, def T, short string, use string) *argueFlag {
 	switch v := any(value).(type) {
 	case *string:
