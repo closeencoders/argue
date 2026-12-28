@@ -7,8 +7,10 @@ import (
 )
 
 type Argue struct {
-	KillOnExecError bool
-	AllAsync        bool
+	// Will attempt to force all commands to run asynchronously.
+	AllAsync bool
+	// Executed before any commands run, but after commands and flags are parsed.
+	PreRun func(args []string) error
 }
 
 func (a *Argue) Run(rootCmd *Command) error {
@@ -33,6 +35,13 @@ func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
 func (a *Argue) execute(fCmds arguments, args []string) errorHandler {
 
 	errs := &argErrorHandler{}
+
+	if a.PreRun != nil {
+		if err := a.PreRun(args); err != nil {
+			return errs.add(fmt.Errorf("prerun failed: %v", err))
+		}
+	}
+
 	var wg sync.WaitGroup
 	ch := make(chan error)
 
@@ -43,12 +52,9 @@ func (a *Argue) execute(fCmds arguments, args []string) errorHandler {
 			continue
 		}
 
-		err := fCmd.execute(args)
-		if err != nil {
+		if err := fCmd.execute(args); err != nil {
 			errs.add(fmt.Errorf("command failed: %w", err))
-			if a.KillOnExecError {
-				break
-			}
+			break
 		}
 	}
 	go func() {
