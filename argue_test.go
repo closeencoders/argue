@@ -127,7 +127,7 @@ func TestCommandParsing(t *testing.T) {
 		{
 			name:   "all invalid commands",
 			args:   []string{"three", "two", "one"},
-			errPos: []int{0, 1},
+			errPos: []int{0},
 		},
 		{
 			name:   "invalid second command",
@@ -166,7 +166,7 @@ func TestCommandParsing(t *testing.T) {
 
 			parser := newParser(&root, newTokenizer(&root, test.args))
 
-			parser.ParseProgram()
+			parser.parseArguments()
 			parseErrors := parser.errs.Unwrap()
 
 			if len(test.errPos) > 0 {
@@ -208,8 +208,28 @@ func TestFlagParsing(t *testing.T) {
 		wantSub   bool
 	}{
 		{
-			name:     "all commands flags",
+			name:     "all valid commands flags",
 			args:     []string{"-t=5000", "one", "-t=true", "two", "-t2=learning"},
+			wantRoot: true, wantFirst: true, wantSub: true,
+		},
+		{
+			name:     "all valid commands flags with white space consumed",
+			args:     []string{"-t=5000", "    ", "   ", "one", "-t=true", " ", "two", "", "                        ", "-t2=learning"},
+			wantRoot: true, wantFirst: true, wantSub: true,
+		},
+		{
+			name:     "all valid commands flags with escape characters consumed",
+			args:     []string{"-t=5000", "\r", "\t", "one", "-t=true", "\n\n", "two", "     \n\n      \r       ", "-t2=learning"},
+			wantRoot: true, wantFirst: true, wantSub: true,
+		},
+		{
+			name:     "all valid commands flags split with assignment",
+			args:     []string{"-t", "=", "5000", "one", "-t", "=", "true", "two", "-t2", "=", "learning"},
+			wantRoot: true, wantFirst: true, wantSub: true,
+		},
+		{
+			name:     "all valid commands flags spaced without assignment",
+			args:     []string{"-t", "5000", "one", "-t", "true", "two", "-t2", "learning"},
 			wantRoot: true, wantFirst: true, wantSub: true,
 		},
 		{
@@ -260,7 +280,7 @@ func TestFlagParsing(t *testing.T) {
 			cmd2.Add(&cmd3)
 
 			if err := argue.RunWithArgs(&root, test.args); err != nil {
-				t.Errorf("unexpected error for flag test args: %s err: %v", test.args, err)
+				t.Errorf("unexpected error for flag test args: %s err:\n%v", test.args, err)
 				return
 			}
 

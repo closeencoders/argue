@@ -10,6 +10,7 @@ type tokenizer struct {
 	rootCmd *Command
 	args    []string
 	arg     string
+	prevTok token.Token
 	pos     int
 }
 
@@ -22,47 +23,47 @@ func (tz *tokenizer) nextToken() token.Token {
 	var tok token.Token
 	tz.consumeEmptyArgs()
 
-	if strings.HasPrefix(tz.arg, "-") && len(tz.arg) > 1 {
-		tok = tz.flagToken()
+	switch {
+	case strings.HasPrefix(tz.arg, "-") && len(tz.arg) > 1:
+		tok = token.Token{Literal: tz.arg, Type: token.FLAG, Pos: tz.pos}
 
-	} else if cmd := tz.rootCmd.findCmd(tz.arg); cmd != nil {
-		tok = token.Token{Literal: tz.arg, Type: token.CMD}
+	case tz.rootCmd.findCmdByName(tz.arg) != nil:
+		tok = token.Token{Literal: tz.arg, Type: token.CMD, Pos: tz.pos}
 
-	} else if tz.arg == token.EOF {
-		tok = token.Token{Literal: "", Type: token.EOF}
+	case tz.arg == token.ASSIGN:
+		tok = token.Token{Literal: tz.arg, Type: token.ASSIGN, Pos: tz.pos}
 
-	} else {
-		tok = token.Token{Literal: tz.arg, Type: token.ILLEGAL}
+	case tz.prevArgAllowsAssignment():
+		// TODO: Type assertion instead of value
+		tok = token.Token{Literal: tz.arg, Type: token.VALUE, Pos: tz.pos}
+
+	case tz.arg == token.EOF:
+		tok = token.Token{Literal: tz.arg, Type: token.EOF, Pos: tz.pos}
+
+	default:
+		tok = token.Token{Literal: tz.arg, Type: token.ILLEGAL, Pos: tz.pos}
 	}
 
+	tz.prevTok = tok
 	tz.readArg()
 	return tok
 }
 
-func (tz *tokenizer) flagToken() token.Token {
-
-	flag := tz.arg
-
-	if tz.peekArg() == "=" {
-		flag += tz.peekArg()
-		tz.readArg()
-
-		if tz.rootCmd.findCmd(tz.peekArg()) == nil && tz.peekArg() != token.EOF {
-			flag += tz.peekArg()
-			tz.readArg()
-
-		} else {
-			return token.Token{Literal: flag, Type: token.ILLEGAL}
-		}
+func (tz *tokenizer) prevArgAllowsAssignment() bool {
+	if tz.prev().Type == token.ASSIGN {
+		return true
 	}
-	return token.Token{Literal: flag, Type: token.FLAG}
+	if tz.prev().Type == token.FLAG {
+		return true
+	}
+	return false
 }
 
-func (tz *tokenizer) peekArg() string {
-	if tz.pos+1 >= len(tz.args) {
-		return token.EOF
+func (tz *tokenizer) prev() token.Token {
+	if tz.pos < 1 {
+		return token.Token{Literal: "", Type: "NA"}
 	}
-	return tz.args[tz.pos+1]
+	return tz.prevTok
 }
 
 func (tz *tokenizer) readArg() {
@@ -77,7 +78,7 @@ func (tz *tokenizer) readArg() {
 func (tz *tokenizer) consumeEmptyArgs() {
 	for {
 		arg := strings.TrimSpace(tz.arg)
-		if arg != "" && arg != "\r" && arg != "\n" && arg != "\t" {
+		if arg != "" || arg == token.EOF {
 			return
 		}
 		tz.readArg()

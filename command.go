@@ -69,12 +69,12 @@ func (c *Command) findSubCmd(name string) *Command {
 	return c.commands[name]
 }
 
-func (c *Command) findCmd(name string) *Command {
+func (c *Command) findCmdByName(name string) *Command {
 	if cmd := c.commands[name]; cmd != nil {
 		return cmd
 	}
 	for _, child := range c.commands {
-		if found := child.findCmd(name); found != nil {
+		if found := child.findCmdByName(name); found != nil {
 			return found
 		}
 	}

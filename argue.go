@@ -18,7 +18,7 @@ func (a *Argue) Run(rootCmd *Command) error {
 func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
 
 	p := newParser(rootCmd, newTokenizer(rootCmd, args))
-	program := p.ParseProgram()
+	program := p.parseArguments()
 
 	if len(p.errs.Unwrap()) > 0 {
 		return p.errs
@@ -30,7 +30,7 @@ func (a *Argue) RunWithArgs(rootCmd *Command, args []string) error {
 	return nil
 }
 
-func (a *Argue) execute(fCmds program, args []string) errorHandler {
+func (a *Argue) execute(fCmds arguments, args []string) errorHandler {
 
 	errs := &argErrorHandler{}
 

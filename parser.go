@@ -1,26 +1,41 @@
 package argue
 
 import (
+	"strings"
+
 	"github.com/closeencoders/argue/token"
 )
 
 type parser struct {
 	tokenizer *tokenizer
 
-	curCmd    *argument
-	curToken  token.Token
-	peekToken token.Token
+	curCmd  *argument
+	curTok  token.Token
+	peekTok token.Token
+
+	isRunning bool
 
 	errs errorHandler
+}
 
-	pos int
+type arguments []*argument
+
+type flagArgument struct {
+	FlagTok  token.Token
+	ValueTok token.Token
+}
+
+type argument struct {
+	Tok     token.Token
+	Flags   []*flagArgument
+	command *Command
 }
 
 func newParser(rootCmd *Command, tz *tokenizer) *parser {
 
 	p := &parser{tokenizer: tz, errs: &argErrorHandler{}}
 	p.curCmd = &argument{
-		Token:   token.Token{Literal: "root", Type: token.CMD},
+		Tok:     token.Token{Literal: "root", Type: token.CMD},
 		command: rootCmd,
 	}
 
@@ -28,14 +43,6 @@ func newParser(rootCmd *Command, tz *tokenizer) *parser {
 	p.nextToken()
 
 	return p
-}
-
-type program []*argument
-
-type argument struct {
-	Token   token.Token
-	Flags   []*argument
-	command *Command
 }
 
 func (a *argument) execute(args []string) error {
@@ -50,29 +57,42 @@ func (a *argument) parseFlags() error {
 		return nil
 	}
 	flags := []string{}
-	for _, f := range a.Flags {
-		flags = append(flags, f.Token.Literal)
+	for _, flag := range a.Flags {
+		flags = append(flags, flag.FlagTok.Literal)
+		if flag.ValueTok.Literal != "" {
+			flags = append(flags, flag.ValueTok.Literal)
+		}
 	}
 	return a.command.Flags().Parse(flags)
 }
 
 func (p *parser) nextToken() {
-	p.curToken = p.peekToken
-	p.peekToken = p.tokenizer.nextToken()
+	p.curTok = p.peekTok
+	p.peekTok = p.tokenizer.nextToken()
 }
 
-func (p *parser) ParseProgram() program {
+func (p *parser) parseArguments() arguments {
 
-	program := program{}
+	p.isRunning = true
+	program := arguments{}
 	program = append(program, p.curCmd)
 
-	for p.curToken.Type != token.EOF {
+	for p.curTok.Type != token.EOF {
+
+		if !p.isRunning {
+			break
+		}
+
 		argument := p.parseArgument()
 		if argument != nil {
 			program = append(program, argument)
 		}
 	}
-	p.parseFlags()
+
+	if p.isRunning {
+		p.curCmd.parseFlags()
+	}
+
 	return program
 }
 
@@ -80,46 +100,59 @@ func (p *parser) parseArgument() *argument {
 
 	var argument *argument
 
-	switch p.curToken.Type {
+	switch p.curTok.Type {
 	case token.CMD:
-		p.parseFlags()
+		p.curCmd.parseFlags()
 		argument = p.parseCommand()
 
 	case token.FLAG:
 		p.parseFlag()
 
 	case token.ILLEGAL:
-		p.errs.add(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "illegal argument"})
+		p.errs.add(&parseError{arg: p.curTok.Literal, pos: p.curTok.Pos - 1, msg: "illegal argument"})
 
 	default:
-		p.errs.add(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "illegal argument"})
+		p.errs.add(&parseError{arg: p.curTok.Literal, pos: p.curTok.Pos - 1, msg: "unknown argument"})
 	}
 
 	p.nextToken()
-	p.pos += 1
-
 	return argument
 }
 
-func (p *parser) parseFlags() {
-	if err := p.curCmd.parseFlags(); err != nil {
-		p.errs.add(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "invalid flag"})
-	}
-}
-
+// An invalid command will halt parsing as it becomes difficult to know if anything following it is valid.
+// At some point I will add anticipation and recovery functionality for better diagnostics.
+//
+// [command --flag value] vs [command --flag subcommand --flag]
 func (p *parser) parseCommand() *argument {
 
-	cmd := p.curCmd.command.findSubCmd(p.curToken.Literal)
+	cmd := p.curCmd.command.findSubCmd(p.curTok.Literal)
 	if cmd == nil {
-		p.errs.add(&parseError{arg: p.curToken.Literal, pos: p.pos, msg: "invalid use of command"})
-		return &argument{Token: p.curToken, command: cmd}
+		p.errs.add(&parseError{arg: p.curTok.Literal, pos: p.curTok.Pos - 1, msg: "invalid use of command"})
+		p.isRunning = false
+		return &argument{Tok: p.curTok, command: cmd}
 	}
-
-	p.curCmd = &argument{Token: p.curToken, command: cmd}
+	p.curCmd = &argument{Tok: p.curTok, command: cmd}
 	return p.curCmd
 }
 
+// Invalid flags will not halt parsing unless a panic do to sever failure like an invalid pointer.
+// TODO: Because flags are being funneled into the Go std lib for final value the parsing, the diagnostic data is not as reliable yet.
+//
+// [--flag value] vs [--flag = value] vs [--flag=value]
 func (p *parser) parseFlag() {
-	flagArg := &argument{Token: p.curToken}
+
+	flagArg := &flagArgument{FlagTok: p.curTok}
 	p.curCmd.Flags = append(p.curCmd.Flags, flagArg)
+
+	if p.peekTok.Type == token.ASSIGN {
+		p.nextToken()
+		if strings.Contains(flagArg.FlagTok.Literal, token.ASSIGN) {
+			p.errs.add(&parseError{arg: p.curTok.Literal, pos: p.curTok.Pos - 1, msg: "invalid use of flag assignment"})
+		}
+	}
+
+	if p.peekTok.Type == token.VALUE {
+		p.nextToken()
+		flagArg.ValueTok = p.curTok
+	}
 }
