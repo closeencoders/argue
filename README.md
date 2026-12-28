@@ -89,7 +89,13 @@ func main() {
 	fmt.Println("> cmd flag: ", test)
 	fmt.Println("> root flag: ", *epicRootFlag)
 
-	ar := argue.Argue{}
+	ar := argue.Argue{
+		PreRun: func(args []string) error {
+			fmt.Println("Runs before any command execution, but just after command and flag parsing.")
+			return nil
+		},
+		AllAsync: false,
+	}
 
 	if err := ar.Run(&root); err != nil {
 		fmt.Println(err)
