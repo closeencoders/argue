@@ -8,9 +8,15 @@ import (
 	"strings"
 )
 
+// Custom command node for command tree to be executed.
 type Command struct {
-	Names   []string
-	Run     func(args []string) error
+	// All IDs that can be used to invoke the command. IDs must be unique at the same level in command tree.
+	Names []string
+	// Describe the command's purpose and usage
+	Usage string
+	// The desired behavior on execution.
+	Run func(args []string) error
+	// Will attempt to allow this command to run asynchronously.
 	IsAsync bool
 
 	commands   map[string]*Command
@@ -64,7 +70,7 @@ func (c *Command) registerCmd(cmd *Command) error {
 	return nil
 }
 
-// TODO: I am allowing the usage of misc character for now. Not sure what restrictions make sense yet.
+// TODO: allowing the usage of misc character for now. Not sure what restrictions make sense yet.
 func validateArgName(name ...string) error {
 	for _, n := range name {
 		if strings.TrimSpace(n) == "" {
@@ -117,14 +123,14 @@ type flagType interface {
 	string | bool | int | int64
 }
 
-// Add a basic flag and return a pointer to its value. The default value's type determines the flag's type.
+// Add a flag and return a generated pointer to its value. The type of the default value determines the flag's type.
 func (a *argueFlag) AddFlag[T flagType](long string, defValue T, short string, usage string) *T {
 	var value T
 	a.AddFlagVar(&value, long, defValue, short, usage)
 	return &value
 }
 
-// Add a basic flag by assigning a pointer to the generated flag value. The provided type determines the flag’s type.
+// Add a flag to a command and assign the given pointer to access its value. The provided value and default type determines the flag's type.
 func (a *argueFlag) AddFlagVar[T flagType](value *T, long string, def T, short string, use string) *argueFlag {
 	switch v := any(value).(type) {
 	case *string:

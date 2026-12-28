@@ -74,6 +74,12 @@ func TestSingleCommandExecution(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 
+			preIsRun := false
+			argue.PreRun = func(args []string) error {
+				preIsRun = true
+				return nil
+			}
+
 			testCmdIsRun := false
 			test.testCmd.Run = func(args []string) error {
 				testCmdIsRun = true
@@ -98,6 +104,9 @@ func TestSingleCommandExecution(t *testing.T) {
 				if !testCmdIsRun {
 					t.Error("expected command was not set active")
 				}
+				if !preIsRun {
+					t.Error("expected preRun function execution")
+				}
 			} else {
 				if err == nil {
 					t.Error("expected error on invalid command")
@@ -107,6 +116,9 @@ func TestSingleCommandExecution(t *testing.T) {
 				}
 				if testCmdIsRun {
 					t.Error("expected command should have been invoked")
+				}
+				if preIsRun {
+					t.Error("preRun function should not have executed")
 				}
 			}
 		})

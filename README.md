@@ -90,6 +90,7 @@ func main() {
 	fmt.Println("> root flag: ", *epicRootFlag)
 
 	ar := argue.Argue{}
+
 	if err := ar.Run(&root); err != nil {
 		fmt.Println(err)
 	}
