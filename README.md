@@ -113,8 +113,16 @@ yourapp -rf=400 cmd1 -t=true cmd2
 yourapp -rf = 400 cmd1 -t = true cmd2
 ```
 
-If not compiled:
+If not compiled, use standard `go run <loc>`:
 
 ```shell
 go run . -rf 400 cmd1 -t true cmd2
 ```
+
+Not yet supported:
+
+```shell
+-flag= xxx or -flag =xxx
+```
+
+Note: be aware, for boolean flags, if your shell places special value on (true/false) then use -flag=true/false instead of extra space(s)
