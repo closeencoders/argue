@@ -76,6 +76,9 @@ func validateArgName(name ...string) error {
 		if strings.TrimSpace(n) == "" {
 			return fmt.Errorf("empty name: %s", n)
 		}
+		if strings.HasPrefix(n, "-") {
+			return fmt.Errorf("flags and commands do not need to define a hyphen: %s", n)
+		}
 		if token.IsKeyword(n) || n == "true" || n == "false" || n == "nil" {
 			return fmt.Errorf("cannot use keyword or reserved name as an id: %s", name)
 		}
@@ -124,14 +127,14 @@ type flagType interface {
 }
 
 // Add a flag and return a generated pointer to its value. The type of the default value determines the flag's type.
-func (a *argueFlag) AddFlag[T flagType](long string, defValue T, short string, usage string) *T {
+func (a *argueFlag) AddFlag[T flagType](def T, long string, short string, use string) *T {
 	var value T
-	a.AddFlagVar(&value, long, defValue, short, usage)
+	a.AddFlagVar(&value, def, long, short, use)
 	return &value
 }
 
 // Add a flag to a command and assign the given pointer to access its value. The provided value and default type determines the flag's type.
-func (a *argueFlag) AddFlagVar[T flagType](value *T, long string, def T, short string, use string) *argueFlag {
+func (a *argueFlag) AddFlagVar[T flagType](value *T, def T, long string, short string, use string) *argueFlag {
 	switch v := any(value).(type) {
 	case *string:
 		registerFlag(v, long, def, short, use, a.flags.StringVar)
