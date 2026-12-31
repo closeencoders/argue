@@ -28,7 +28,7 @@ func (tz *tokenizer) nextToken() token.Token {
 	case strings.HasPrefix(tz.arg, "-") && len(tz.arg) > 1:
 		tok = token.Token{Literal: tz.arg, Type: token.FLAG, Pos: tz.pos}
 
-	case tz.rootCmd.findCmdByName(tz.arg) != nil:
+	case tz.rootCmd.FindCmdByName(tz.arg) != nil:
 		tok = token.Token{Literal: tz.arg, Type: token.CMD, Pos: tz.pos}
 
 	case tz.arg == token.ASSIGN:

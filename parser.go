@@ -130,7 +130,7 @@ func (p *parser) parseArgument() *argument {
 // [command --flag value] vs [command --flag subcommand --flag]
 func (p *parser) parseCommand() *argument {
 
-	cmd := p.curCmdArg.command.findSubCmd(p.curTok.Literal)
+	cmd := p.curCmdArg.command.FindSubCmdByName(p.curTok.Literal)
 	if cmd == nil {
 		p.errs.add(&parseError{arg: p.curTok.Literal, pos: p.curTok.Pos - 1, msg: "invalid use of command"})
 		p.isRunning = false

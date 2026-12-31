@@ -330,7 +330,7 @@ func TestOptionalAsyncSuccess(t *testing.T) {
 		cmd1IsRun = true
 		return nil
 	}
-	cmd1.IsAsync = true
+	cmd1.Async = true
 
 	cmd2 := createTestCmd("test2", "t2")
 	cmd2IsRun := false
@@ -338,7 +338,7 @@ func TestOptionalAsyncSuccess(t *testing.T) {
 		cmd2IsRun = true
 		return nil
 	}
-	cmd2.IsAsync = true
+	cmd2.Async = true
 
 	root.Add(&cmd1)
 	cmd1.Add(&cmd2)
@@ -372,13 +372,13 @@ func TestOptionalAsyncFailure(t *testing.T) {
 	root := Command{}
 
 	cmd1 := createTestCmd("test1", "t1")
-	cmd1.IsAsync = true
+	cmd1.Async = true
 
 	cmd2 := createTestCmd("test2", "t2")
 	cmd2.Run = func(args []string) error {
 		return fmt.Errorf("command 2 test failure")
 	}
-	cmd2.IsAsync = true
+	cmd2.Async = true
 
 	root.Add(&cmd1)
 	cmd1.Add(&cmd2)
